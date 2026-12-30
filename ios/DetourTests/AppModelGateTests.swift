@@ -4,12 +4,23 @@ import XCTest
 @MainActor
 final class AppModelGateTests: XCTestCase {
     private var defaults: UserDefaults!
+    private var suiteName: String!
 
     override func setUp() {
         super.setUp()
         MockURLProtocol.reset()
         BillingSession.shared.setUser(nil)
-        defaults = UserDefaults(suiteName: "app.detour.tests.\(UUID().uuidString)")
+        suiteName = "app.detour.tests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        if let suiteName {
+            UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        }
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
     }
 
     private func makeApp(api: APIClient) -> AppModel {

@@ -1,36 +1,95 @@
 import SwiftUI
 
+final class StoryProgressBox {
+    var value: Double = 0
+}
+
+struct StoryProgressProbe: ViewModifier, Animatable {
+    var progress: Double
+    var box: StoryProgressBox
+
+    var animatableData: Double {
+        get { progress }
+        set {
+            progress = newValue
+            box.value = newValue
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+    }
+}
+
+private enum StoryDragAxis {
+    case horizontal
+    case vertical
+}
+
 struct StoryFlowView: View {
     @Binding var draft: OnboardingDraft
+    @Binding var progress: Double
     var isReplay: Bool
+    var isSaving: Bool
     var onFinished: () -> Void
     var onCancelReplay: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    @State private var progress: Double = 0
+    @State private var progressBox = StoryProgressBox()
     @State private var dragOrigin: Double?
+    @State private var dragAxis: StoryDragAxis?
+    @State private var lastPredicted: Double = 0
+    @State private var sceneryEpoch = 0
+    @State private var successPulse = 0
+    @State private var welcomeEntered = false
+    @State private var playWelcomeEntrance = true
+    @State private var countedPayoffHours: Int?
+    @State private var wordmarkDot: CGPoint?
+    @GestureState private var dragActive = false
     @AccessibilityFocusState private var focusedPage: StoryPage?
 
     private var page: StoryPage { StoryLogic.page(for: progress) }
     private var onDarkScene: Bool { page == .payoff || page == .cravings }
+    private var onWelcomePhoto: Bool { progress < 0.45 }
 
     var body: some View {
         ZStack {
             StoryScenery(
                 progress: progress,
-                isAnimating: scenePhase == .active && dragOrigin == nil,
+                isAnimating: scenePhase == .active,
                 reduceMotion: reduceMotion
             )
+            .id(sceneryEpoch)
+            .transition(.opacity)
+
+            StoryPalette.sceneColor(progress: progress)
+                .opacity(0.86 * min(1, progress))
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             VStack(spacing: 0) {
                 StoryTopBar(
                     page: page,
+                    progress: progress,
                     isReplay: isReplay,
+                    onPhoto: onWelcomePhoto,
                     onBack: goBack,
                     onSkip: skipToLaunch,
                     onCancel: onCancelReplay
                 )
+
+                if progress < 1 {
+                    StoryWordmark(
+                        light: onWelcomePhoto,
+                        hidePeriod: true,
+                        onPeriodCenter: { wordmarkDot = $0 }
+                    )
+                    .padding(.horizontal, Theme.margin)
+                    .opacity(max(0, 1 - progress))
+                    .accessibilityHidden(progress > 0.5)
+                }
 
                 pages
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,18 +97,31 @@ struct StoryFlowView: View {
                 bottomBar
             }
         }
+        .coordinateSpace(name: "story-canvas")
+        .modifier(StoryProgressProbe(progress: progress, box: progressBox))
         .sensoryFeedback(.selection, trigger: draft.weeklyHours)
         .sensoryFeedback(.selection, trigger: draft.minutes)
         .sensoryFeedback(.selection, trigger: draft.interests)
         .sensoryFeedback(.impact(weight: .light), trigger: page)
+        .sensoryFeedback(.success, trigger: successPulse)
         .onChange(of: page) { _, newPage in
             focusedPage = newPage
         }
+        .onChange(of: dragActive) { _, active in
+            if !active {
+                finishDragIfNeeded()
+            }
+        }
         .onAppear {
+            progressBox.value = progress
             focusedPage = page
-            #if DEBUG
-            applyDebugPage()
-            #endif
+            if progress > 0.01 {
+                playWelcomeEntrance = false
+                welcomeEntered = true
+            } else {
+                welcomeEntered = true
+            }
+            _ = wordmarkDot
         }
     }
 
@@ -64,13 +136,16 @@ struct StoryFlowView: View {
                             page: item,
                             draft: $draft,
                             isReplay: isReplay,
-                            appeared: abs(distance) < 0.08,
+                            distance: distance,
+                            pageWidth: width,
                             reduceMotion: reduceMotion,
+                            playWelcomeEntrance: playWelcomeEntrance && item == .welcome,
+                            welcomeEntered: welcomeEntered,
+                            countedPayoffHours: $countedPayoffHours,
                             focusedPage: $focusedPage
                         )
                         .frame(width: width, height: geo.size.height)
-                        .offset(x: reduceMotion ? 0 : distance * width * 1.04)
-                        .opacity(pageOpacity(distance: distance))
+                        .opacity(max(0, 1 - abs(distance) * 1.7))
                         .allowsHitTesting(item == page && abs(distance) < 0.08)
                         .accessibilityHidden(item != page)
                     }
@@ -82,21 +157,20 @@ struct StoryFlowView: View {
     }
 
     private var bottomBar: some View {
-        VStack(spacing: Theme.rhythm) {
-            Button(primaryTitle, action: primaryAction)
-                .buttonStyle(StoryPrimaryButtonStyle(onDark: onDarkScene, enabled: canUsePrimary))
-                .disabled(!canUsePrimary && page != .launch)
-                .accessibilityIdentifier(primaryIdentifier)
-                .sensoryFeedback(.success, trigger: page == .launch)
+        Button(primaryTitle, action: primaryAction)
+            .buttonStyle(StoryPrimaryButtonStyle(onDark: onDarkScene, enabled: canUsePrimary && !isSaving))
+            .disabled((!canUsePrimary && page != .launch) || isSaving)
+            .accessibilityIdentifier(primaryIdentifier)
+            .accessibilityHint(continueHint)
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, Theme.rhythm)
+            .padding(.bottom, Theme.margin)
+    }
 
-            if page == .launch, isReplay {
-                EmptyView()
-            }
-        }
-        .padding(.horizontal, Theme.margin)
-        .padding(.top, Theme.rhythm)
-        .padding(.bottom, Theme.margin)
-        .background(onDarkScene ? Color.clear : Theme.canvas.opacity(0.001))
+    private var continueHint: String {
+        if page == .time, !canUsePrimary { return "Choose an answer to continue" }
+        if page == .cravings, !canUsePrimary { return "Pick at least 3 to continue" }
+        return ""
     }
 
     private var primaryTitle: String {
@@ -122,51 +196,62 @@ struct StoryFlowView: View {
 
     private func primaryAction() {
         if page == .launch {
+            guard !isSaving else { return }
+            successPulse += 1
             onFinished()
             return
         }
         guard canUsePrimary else { return }
-        animate(to: Double(page.rawValue + 1))
+        go(to: Double(page.rawValue + 1))
     }
 
     private func goBack() {
         guard page.rawValue > 0 else { return }
-        animate(to: Double(page.rawValue - 1))
+        go(to: Double(page.rawValue - 1))
     }
 
     private func skipToLaunch() {
-        animate(to: StoryPage.launch.progress)
+        go(to: StoryPage.launch.progress)
     }
 
-    #if DEBUG
-    private func applyDebugPage() {
-        let args = ProcessInfo.processInfo.arguments
-        guard let index = args.firstIndex(of: "-DetourStoryPage"),
-              args.indices.contains(index + 1),
-              let pageIndex = Int(args[index + 1])
-        else { return }
-        progress = StoryLogic.clampedProgress(Double(pageIndex))
-        if pageIndex >= 3 { draft.weeklyHours = draft.weeklyHours ?? 2 }
-        if pageIndex >= 5, !draft.canContinueInterests {
-            draft.interests = Array(Profile.interestChoices.prefix(3))
+    private func go(to value: Double) {
+        let target = StoryLogic.clampedProgress(value)
+        let jump = abs(target - progressBox.value) > 1
+        if jump || reduceMotion {
+            withAnimation(.easeInOut(duration: 0.5)) {
+                sceneryEpoch += 1
+            }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                progress = target
+            }
+            progressBox.value = target
+            return
         }
-    }
-    #endif
-
-    private func animate(to value: Double) {
-        let animation: Animation = reduceMotion ? .easeInOut(duration: 0.25) : .smooth(duration: 0.7)
-        withAnimation(animation) {
-            progress = StoryLogic.clampedProgress(value)
+        withAnimation(.smooth(duration: 0.7)) {
+            progress = target
         }
     }
 
     private func swipe(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 16)
+            .updating($dragActive) { _, state, _ in
+                state = true
+            }
             .onChanged { value in
-                let horizontal = abs(value.translation.width) > abs(value.translation.height)
-                guard horizontal else { return }
+                if dragAxis == nil {
+                    dragAxis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
+                }
+                guard dragAxis == .horizontal else { return }
                 if dragOrigin == nil {
-                    dragOrigin = progress
+                    let start = progressBox.value
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        progress = start
+                    }
+                    dragOrigin = start
                 }
                 guard let origin = dragOrigin else { return }
                 progress = StoryLogic.dragProgress(
@@ -175,24 +260,32 @@ struct StoryFlowView: View {
                     pageWidth: width,
                     draft: draft
                 )
+                lastPredicted = StoryLogic.dragProgress(
+                    from: origin,
+                    translation: value.predictedEndTranslation.width,
+                    pageWidth: width,
+                    draft: draft
+                )
+                progressBox.value = progress
             }
-            .onEnded { value in
-                defer { dragOrigin = nil }
-                guard let origin = dragOrigin else { return }
-                let horizontal = abs(value.translation.width) > abs(value.translation.height)
-                guard horizontal else {
-                    animate(to: StoryLogic.page(for: origin).progress)
-                    return
-                }
-                let target = StoryLogic.snapTarget(progress: progress, from: origin, draft: draft)
-                animate(to: target)
+            .onEnded { _ in
+                finishDragIfNeeded()
             }
     }
 
-    private func pageOpacity(distance: Double) -> Double {
-        if reduceMotion {
-            return max(0, 1 - abs(distance) * 2)
+    private func finishDragIfNeeded() {
+        defer {
+            dragOrigin = nil
+            dragAxis = nil
         }
-        return max(0, 1 - abs(distance) * 0.85)
+        guard let origin = dragOrigin else { return }
+        guard dragAxis == .horizontal else { return }
+        let target = StoryLogic.snapTarget(
+            progress: progress,
+            predicted: lastPredicted,
+            from: origin,
+            draft: draft
+        )
+        go(to: target)
     }
 }

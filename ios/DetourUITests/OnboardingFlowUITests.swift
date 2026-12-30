@@ -36,7 +36,7 @@ final class OnboardingFlowUITests: XCTestCase {
         XCTAssertTrue(hours.waitForExistence(timeout: 4))
         hours.tap()
         tapNext(app)
-        XCTAssertTrue(app.staticTexts["208"].waitForExistence(timeout: 4) || app.buttons["story-minutes-60"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["208"].waitForExistence(timeout: 4))
         app.buttons["story-back"].tap()
         XCTAssertTrue(app.buttons["story-hours-4"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.buttons["story-hours-4"].isSelected)
@@ -80,6 +80,17 @@ final class OnboardingFlowUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 6))
         save.tap()
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
+    }
+
+    func testSignInBackReturnsToLaunch() throws {
+        let app = launchApp()
+        completeStory(app)
+        let back = app.buttons["Back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 6))
+        back.tap()
+        XCTAssertTrue(app.buttons["welcome-guided"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Your first detour is waiting."].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["story-next"].exists)
     }
 
     func testQuickOnboardingAndTabs() throws {

@@ -135,7 +135,7 @@ enum StoryLogic {
         "social": "Time with friends",
         "food": "Good food",
         "creative": "Making things",
-        "culture": "Art and culture",
+        "culture": "Art & culture",
         "sports": "Getting moving",
     ]
 
@@ -171,19 +171,26 @@ enum StoryLogic {
         return proposed
     }
 
-    static func snapTarget(progress: Double, from start: Double, draft: OnboardingDraft) -> Double {
+    /// Turns the page when the drag passes 25% or the predicted end passes 50%.
+    static func snapTarget(
+        progress: Double,
+        predicted: Double,
+        from start: Double,
+        draft: OnboardingDraft
+    ) -> Double {
         let origin = page(for: start)
-        let proposed = page(for: progress)
-        if proposed.rawValue > origin.rawValue, !canAdvance(from: origin, draft: draft) {
-            return origin.progress
-        }
-        if proposed.rawValue > origin.rawValue + 1 {
+        let delta = progress - origin.progress
+        let predictedDelta = predicted - origin.progress
+        let wantsForward = delta >= 0.25 || predictedDelta >= 0.5
+        let wantsBack = delta <= -0.25 || predictedDelta <= -0.5
+        if wantsForward, origin.rawValue < StoryPage.lastIndex {
+            guard canAdvance(from: origin, draft: draft) else { return origin.progress }
             return Double(origin.rawValue + 1)
         }
-        if proposed.rawValue < origin.rawValue - 1 {
+        if wantsBack, origin.rawValue > 0 {
             return Double(origin.rawValue - 1)
         }
-        return proposed.progress
+        return origin.progress
     }
 
     static func payoffHours(weeklyHours: Int?) -> Int {
@@ -193,21 +200,18 @@ enum StoryLogic {
     }
 
     static func payoffDaysLine(weeklyHours: Int?) -> String {
-        switch payoffHours(weeklyHours: weeklyHours) {
-        case 52: return "Over 2 full days of adventures, laughs and firsts. Let's start with one."
-        case 104: return "Over 4 full days of adventures, laughs and firsts. Let's start with one."
-        case 208: return "Over 8 full days of adventures, laughs and firsts. Let's start with one."
-        case 312: return "13 full days of adventures, laughs and firsts. Let's start with one."
-        default: return "Over 4 full days of adventures, laughs and firsts. Let's start with one."
-        }
+        let hours = payoffHours(weeklyHours: weeklyHours)
+        let days = hours / 24
+        let phrase = hours % 24 == 0 ? "\(days) full days" : "Over \(days) full days"
+        return "\(phrase) of adventures, laughs and firsts. Let's start with one."
     }
 
     static func durationPhrase(minutes: Int) -> String {
         switch minutes {
-        case 15: return "15 minutes"
-        case 30: return "30 minutes"
-        case 120: return "2 hours"
-        default: return "1 hour"
+        case 15: return "15\u{00A0}minutes"
+        case 30: return "30\u{00A0}minutes"
+        case 120: return "2\u{00A0}hours"
+        default: return "1\u{00A0}hour"
         }
     }
 
@@ -223,14 +227,7 @@ enum StoryLogic {
         let lowered = labels.enumerated().map { index, label in
             index == 0 ? label : label.localizedLowercase
         }
-        let joined: String
-        if lowered.count == 1 {
-            joined = lowered[0]
-        } else if lowered.count == 2 {
-            joined = "\(lowered[0]) and \(lowered[1])"
-        } else {
-            joined = lowered.dropLast().joined(separator: ", ") + " and " + (lowered.last ?? "")
-        }
+        let joined = lowered.dropLast().joined(separator: ", ") + " and " + (lowered.last ?? "")
         return "\(joined), \(durationPhrase(minutes: minutes)) at a time."
     }
 
@@ -243,7 +240,7 @@ enum StoryLogic {
     }
 }
 
-struct OnboardingCompletionStore: @unchecked Sendable {
+struct OnboardingCompletionStore {
     static let key = "detour.onboarding.completed.v1"
 
     private let defaults: UserDefaults

@@ -2,8 +2,23 @@ import XCTest
 @testable import Detour
 
 final class OnboardingLogicTests: XCTestCase {
+    private var suiteName: String!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "app.detour.onboarding.\(UUID().uuidString)"
+    }
+
+    override func tearDown() {
+        if let suiteName {
+            UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        }
+        suiteName = nil
+        super.tearDown()
+    }
+
     func testCompletionStoreUsesInjectedDefaults() {
-        let suite = UserDefaults(suiteName: "app.detour.onboarding.\(UUID().uuidString)")!
+        let suite = UserDefaults(suiteName: suiteName)!
         let store = OnboardingCompletionStore(defaults: suite)
         XCTAssertFalse(store.isCompleted)
         store.markCompleted()
@@ -33,11 +48,33 @@ final class OnboardingLogicTests: XCTestCase {
         draft.weeklyHours = 4
         draft.minutes = 30
         draft.interests = ["culture", "creative", "sports"]
-        XCTAssertEqual(StoryLogic.snapTarget(progress: 6, from: 5, draft: draft), 6)
-        XCTAssertEqual(StoryLogic.page(for: 2).rawValue - 1, 1)
+        XCTAssertEqual(StoryPage.launch.progress, 6)
+        XCTAssertEqual(StoryLogic.page(for: 2), .promise)
         XCTAssertEqual(draft.weeklyHours, 4)
         XCTAssertEqual(draft.minutes, 30)
         XCTAssertEqual(draft.interests, ["culture", "creative", "sports"])
+        XCTAssertTrue(draft.canContinueInterests)
+    }
+
+    func testFlickTurnsPageBeforeHalfway() {
+        var draft = OnboardingDraft.fresh()
+        draft.weeklyHours = 2
+        XCTAssertEqual(
+            StoryLogic.snapTarget(progress: 1.2, predicted: 1.3, from: 1, draft: draft),
+            1
+        )
+        XCTAssertEqual(
+            StoryLogic.snapTarget(progress: 1.26, predicted: 1.3, from: 1, draft: draft),
+            2
+        )
+        XCTAssertEqual(
+            StoryLogic.snapTarget(progress: 1.1, predicted: 1.6, from: 1, draft: draft),
+            2
+        )
+        XCTAssertEqual(
+            StoryLogic.snapTarget(progress: 1.8, predicted: 1.4, from: 2, draft: draft),
+            1
+        )
     }
 
     func testPayoffMathForAllFourAnswers() {
@@ -57,7 +94,7 @@ final class OnboardingLogicTests: XCTestCase {
             interests: ["outdoors", "food", "social"],
             minutes: 60
         )
-        XCTAssertEqual(line, "Fresh air, good food and time with friends, 1 hour at a time.")
+        XCTAssertEqual(line, "Fresh air, good food and time with friends, 1\u{00A0}hour at a time.")
     }
 
     func testMirrorLineAfterSkipWithoutThreePicks() {
@@ -108,7 +145,7 @@ final class OnboardingLogicTests: XCTestCase {
         let draft = OnboardingDraft.fresh()
         let dragged = StoryLogic.dragProgress(from: 3, translation: -200, pageWidth: 400, draft: draft)
         XCTAssertLessThan(dragged, 3.2)
-        XCTAssertEqual(StoryLogic.snapTarget(progress: dragged, from: 3, draft: draft), 3)
+        XCTAssertEqual(StoryLogic.snapTarget(progress: dragged, predicted: dragged, from: 3, draft: draft), 3)
     }
 
     func testOnboardingRoutesAreGuidedAndQuickOnly() {

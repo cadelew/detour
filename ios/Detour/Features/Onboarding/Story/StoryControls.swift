@@ -5,12 +5,14 @@ struct StoryPrimaryButtonStyle: ButtonStyle {
     var enabled: Bool = true
 
     func makeBody(configuration: Configuration) -> some View {
+        let fill = onDark ? Theme.lime : Theme.forest
+        let text = onDark ? Theme.forest : Theme.canvas
         configuration.label
             .font(Theme.body(.headline))
-            .foregroundStyle(onDark ? Theme.forest : Theme.canvas)
+            .foregroundStyle(enabled ? text : (onDark ? Theme.canvas : Theme.forest).opacity(0.75))
             .frame(maxWidth: .infinity, minHeight: 52)
             .padding(.horizontal, Theme.margin)
-            .background(enabled ? (onDark ? Theme.lime : Theme.forest) : Theme.canvasMuted)
+            .background(enabled ? fill : (onDark ? Theme.canvas : Theme.forest).opacity(0.18))
             .clipShape(Capsule())
             .opacity(configuration.isPressed ? 0.82 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -20,23 +22,33 @@ struct StoryPrimaryButtonStyle: ButtonStyle {
 struct StoryChoiceButton: View {
     var title: String
     var selected: Bool
+    var onDark: Bool
     var enabled: Bool = true
     var identifier: String
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(Theme.body(.headline))
-                .foregroundStyle(selected ? Theme.forest : Theme.ink)
-                .frame(maxWidth: .infinity, minHeight: Theme.target)
-                .padding(.horizontal, 12)
-                .background(selected ? Theme.lime : Color.white.opacity(0.72))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(Theme.body(.headline))
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.bold))
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(selected ? (onDark ? Theme.forest : Theme.canvas) : Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(selected ? (onDark ? Theme.lime : Theme.forest) : Theme.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(StoryPressStyle())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
+        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: selected)
         .accessibilityIdentifier(identifier)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
@@ -52,32 +64,34 @@ struct StoryPressStyle: ButtonStyle {
 
 struct StoryTopBar: View {
     var page: StoryPage
+    var progress: Double
     var isReplay: Bool
+    var onPhoto: Bool
     var onBack: () -> Void
     var onSkip: () -> Void
     var onCancel: () -> Void
 
     private var ink: Color {
-        page == .payoff || page == .cravings ? Theme.canvas : Theme.forest
+        if onPhoto { return Theme.canvas }
+        return page == .payoff || page == .cravings ? Theme.canvas : Theme.forest
     }
 
     var body: some View {
         HStack {
             if page != .welcome {
-                Button("Back", action: onBack)
-                    .font(Theme.body(.headline))
-                    .foregroundStyle(ink)
-                    .frame(minHeight: Theme.target)
-                    .accessibilityIdentifier("story-back")
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(ink)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier("story-back")
             } else {
                 Color.clear.frame(width: 44, height: 44)
             }
             Spacer()
-            Text("Step \(page.rawValue + 1) of 7")
-                .font(Theme.body(.footnote).weight(.semibold))
-                .foregroundStyle(ink)
-                .accessibilityIdentifier("story-progress")
-                .accessibilityLabel("Step \(page.rawValue + 1) of 7")
+            StoryProgressCapsules(progress: progress, ink: ink)
             Spacer()
             if isReplay {
                 Button("Cancel", action: onCancel)
@@ -96,5 +110,51 @@ struct StoryTopBar: View {
             }
         }
         .padding(.horizontal, Theme.margin)
+    }
+}
+
+struct StoryProgressCapsules: View {
+    var progress: Double
+    var ink: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<7, id: \.self) { index in
+                let fill = min(max(progress - Double(index) + 1, 0), 1)
+                let current = abs(progress - Double(index)) < 0.5
+                Capsule()
+                    .fill(ink.opacity(0.22 + 0.78 * fill))
+                    .frame(width: current ? 18 : 8, height: 8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("story-progress")
+        .accessibilityLabel("Step \(StoryLogic.page(for: progress).rawValue + 1) of 7")
+    }
+}
+
+struct StoryWordmark: View {
+    var light: Bool
+    var hidePeriod: Bool
+    var onPeriodCenter: (CGPoint) -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text("detour")
+                .font(.system(.title, design: .serif).weight(.medium))
+                .foregroundStyle(light ? Theme.canvas : Theme.ink)
+            Text(".")
+                .font(.system(.title, design: .serif).weight(.medium))
+                .foregroundStyle(hidePeriod ? Color.clear : Theme.lime)
+                .onGeometryChange(for: CGPoint.self) { proxy in
+                    let frame = proxy.frame(in: .named("story-canvas"))
+                    return CGPoint(x: frame.midX, y: frame.midY)
+                } action: { point in
+                    onPeriodCenter(point)
+                }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("detour")
+        .accessibilityAddTraits(.isHeader)
     }
 }

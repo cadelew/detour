@@ -9,6 +9,7 @@ struct WelcomeFlowView: View {
     @Environment(AppModel.self) private var app
     @State private var stage: WelcomeStage = .story
     @State private var seeingIntro = false
+    @State private var storyProgress: Double = 0
     @State private var localError: String?
 
     var body: some View {
@@ -21,14 +22,20 @@ struct WelcomeFlowView: View {
                         onTakeDetour: { stage = .login },
                         onSeeIntro: {
                             app.onboardingDraft = .fresh(route: .guided)
+                            storyProgress = 0
                             seeingIntro = true
                         }
                     )
                 } else {
                     StoryFlowView(
                         draft: $app.onboardingDraft,
+                        progress: $storyProgress,
                         isReplay: false,
-                        onFinished: { stage = .login },
+                        isSaving: false,
+                        onFinished: {
+                            storyProgress = StoryPage.launch.progress
+                            stage = .login
+                        },
                         onCancelReplay: {}
                     )
                 }
@@ -38,11 +45,15 @@ struct WelcomeFlowView: View {
                     persona: $app.onboardingDraft.persona,
                     busy: app.isBusy,
                     error: localError ?? app.lastError,
-                    onBack: { stage = .story },
+                    onBack: {
+                        storyProgress = StoryPage.launch.progress
+                        stage = .story
+                    },
                     onStart: { Task { await start() } }
                 )
             }
         }
+        .animation(.easeInOut(duration: 0.3), value: stage)
         .background(Theme.canvas.ignoresSafeArea())
         .onAppear {
             if app.onboardingDraft.route != .guided {
@@ -182,6 +193,7 @@ struct ReplayOnboardingView: View {
     @Environment(AppModel.self) private var app
     @State private var localError: String?
     @State private var saving = false
+    @State private var replayProgress: Double = 0
 
     var body: some View {
         @Bindable var app = app
@@ -207,7 +219,9 @@ struct ReplayOnboardingView: View {
             } else {
                 StoryFlowView(
                     draft: $app.onboardingDraft,
+                    progress: $replayProgress,
                     isReplay: true,
+                    isSaving: saving,
                     onFinished: { Task { await save() } },
                     onCancelReplay: { app.cancelReplay() }
                 )
@@ -225,6 +239,7 @@ struct ReplayOnboardingView: View {
     }
 
     private func save() async {
+        guard !saving else { return }
         localError = nil
         saving = true
         defer { saving = false }
