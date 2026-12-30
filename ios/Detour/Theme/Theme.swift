@@ -61,21 +61,6 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Full-width pill for the first-run landing CTA. Forest fill keeps the control on-brand and readable.
-struct LandingPillButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.body(.headline))
-            .foregroundStyle(Theme.canvas)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .padding(.horizontal, Theme.margin)
-            .background(Theme.forest)
-            .clipShape(Capsule())
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .accessibilityAddTraits(.isButton)
-    }
-}
-
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

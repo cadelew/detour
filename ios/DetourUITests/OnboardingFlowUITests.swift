@@ -10,16 +10,81 @@ final class OnboardingFlowUITests: XCTestCase {
 
     func testGuidedOnboardingAndTabs() throws {
         let app = launchApp()
-        completeWelcome(app)
-        advanceGuided(app)
+        completeStory(app)
         finishLogin(app, persona: "persona-alex")
         assertSignedInTabs(app)
     }
 
+    func testSkipToSignIn() throws {
+        let app = launchApp()
+        let skip = app.buttons["story-skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 6))
+        skip.tap()
+        let takeDetour = app.buttons["welcome-guided"]
+        XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
+        takeDetour.tap()
+        finishLogin(app, persona: "persona-alex")
+        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
+    }
+
+    func testBackKeepsAnswers() throws {
+        let app = launchApp()
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
+        let hours = app.buttons["story-hours-4"]
+        XCTAssertTrue(hours.waitForExistence(timeout: 4))
+        hours.tap()
+        tapNext(app)
+        XCTAssertTrue(app.staticTexts["208"].waitForExistence(timeout: 4) || app.buttons["story-minutes-60"].waitForExistence(timeout: 4))
+        app.buttons["story-back"].tap()
+        XCTAssertTrue(app.buttons["story-hours-4"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["story-hours-4"].isSelected)
+    }
+
+    func testReturningLaunchGoesToShortScreen() throws {
+        let app = launchApp()
+        completeStory(app)
+        finishLogin(app, persona: "persona-sam")
+        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "-DetourResetOnboarding" }
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Welcome back."].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["story-replay-intro"].exists)
+        XCTAssertFalse(app.buttons["story-skip"].exists)
+    }
+
+    func testReplaySaves() throws {
+        let app = launchApp()
+        completeStory(app)
+        finishLogin(app, persona: "persona-alex")
+        assertSignedInTabs(app)
+
+        let replayGuided = app.buttons["replay-guided"]
+        XCTAssertTrue(replayGuided.waitForExistence(timeout: 2))
+        replayGuided.tap()
+        XCTAssertTrue(app.buttons["replay-cancel"].waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["story-skip"].exists)
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
+        let hours = app.buttons["story-hours-2"]
+        XCTAssertTrue(hours.waitForExistence(timeout: 4))
+        hours.tap()
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
+        let save = app.buttons["story-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 6))
+        save.tap()
+        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
+    }
+
     func testQuickOnboardingAndTabs() throws {
         let app = launchApp()
-        completeWelcome(app)
-        advanceGuided(app)
+        completeStory(app)
         finishLogin(app, persona: "persona-sam")
         assertSignedInTabs(app)
 
@@ -35,32 +100,54 @@ final class OnboardingFlowUITests: XCTestCase {
 
     private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += [IsolatedSmoke.launchArgument, IsolatedSmoke.baseURL.absoluteString]
+        app.launchArguments += [IsolatedSmoke.launchArgument, IsolatedSmoke.baseURL.absoluteString, "-DetourResetOnboarding"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["detour"].waitForExistence(timeout: 8) || app.buttons["welcome-guided"].waitForExistence(timeout: 8))
+        XCTAssertTrue(
+            app.buttons["story-next"].waitForExistence(timeout: 8)
+                || app.buttons["welcome-guided"].waitForExistence(timeout: 2)
+        )
         XCTAssertFalse(app.buttons["welcome-skip"].exists)
         XCTAssertFalse(app.buttons["welcome-quick"].exists)
         XCTAssertFalse(app.buttons["Quick setup"].exists)
         XCTAssertFalse(app.buttons["Try a guided detour"].exists)
-        let takeDetour = app.buttons["welcome-guided"]
-        XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
-        XCTAssertEqual(takeDetour.label, "Take a detour")
         return app
     }
 
-    private func completeWelcome(_ app: XCUIApplication) {
-        let button = app.buttons["welcome-guided"]
-        XCTAssertTrue(button.waitForExistence(timeout: 6))
-        button.tap()
+    private func completeStory(_ app: XCUIApplication) {
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
+        let hours = app.buttons["story-hours-2"]
+        XCTAssertTrue(hours.waitForExistence(timeout: 4))
+        hours.tap()
+        tapNext(app)
+        let minutes = app.buttons["story-minutes-60"]
+        XCTAssertTrue(minutes.waitForExistence(timeout: 4))
+        tapNext(app)
+        let surprise = app.buttons["story-surprise"]
+        XCTAssertTrue(surprise.waitForExistence(timeout: 4))
+        if !surprise.isHittable {
+            app.swipeUp()
+        }
+        surprise.tap()
+        let next = app.buttons["story-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 4))
+        XCTAssertTrue(next.isEnabled)
+        next.tap()
+        let takeDetour = app.buttons["welcome-guided"]
+        XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
+        XCTAssertEqual(takeDetour.label, "Take a detour")
+        takeDetour.tap()
     }
 
-    private func advanceGuided(_ app: XCUIApplication) {
-        for _ in 0..<3 {
-            XCTAssertFalse(app.buttons["onboarding-skip"].exists)
-            let next = app.buttons["onboarding-continue"]
-            XCTAssertTrue(next.waitForExistence(timeout: 4))
-            next.tap()
+    private func tapNext(_ app: XCUIApplication) {
+        let next = app.buttons["story-next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 6))
+        let deadline = Date().addingTimeInterval(3)
+        while !next.isHittable, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
+        next.tap()
     }
 
     private func finishLogin(_ app: XCUIApplication, persona: String) {

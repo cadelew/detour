@@ -53,7 +53,7 @@ xcodebuild -project Detour.xcodeproj -scheme Detour -destination 'generic/platfo
 
 Open `Detour.xcodeproj` in Xcode and run the Detour scheme on an available iOS Simulator. Debug builds talk to `http://127.0.0.1:8787/v1`. Release builds show configuration unavailable until real auth and HTTPS exist.
 
-Onboarding uses the same persona login and profile APIs as the server. Photos stay on device.
+Onboarding is a seven-screen story, then the same persona login and profile APIs as the server. Photos stay on device.
 
 ## Checks
 

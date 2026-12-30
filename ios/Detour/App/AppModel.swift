@@ -14,6 +14,7 @@ enum AppPhase: Equatable {
 final class AppModel {
     let api: APIClient
     let calendarAvailability: CalendarAvailability
+    private let completionStore: OnboardingCompletionStore
 
     private(set) var userId: String = ""
     private(set) var profile: Profile = .defaults
@@ -26,18 +27,31 @@ final class AppModel {
     private(set) var sessionExpiresAt: Date?
     private(set) var cleanupWarning: String?
 
-    /// Pre-login and replay answers. Phone-time values stay in memory only.
+    /// Pre-login and replay answers. Weekly hours stay in memory only.
     var onboardingDraft = OnboardingDraft.fresh()
     private(set) var replayRoute: OnboardingRoute?
     var pendingHandleEdit = false
+    private(set) var hasCompletedOnboarding = false
 
     var isSignedIn: Bool { phase == .ready || phase == .onboarding }
     var needsOnboarding: Bool { phase == .onboarding }
     var isReplayingOnboarding: Bool { replayRoute != nil }
 
-    init(api: APIClient = APIClient(), calendarAvailability: CalendarAvailability? = nil) {
+    init(
+        api: APIClient = APIClient(),
+        calendarAvailability: CalendarAvailability? = nil,
+        defaults: UserDefaults = .standard
+    ) {
         self.api = api
         self.calendarAvailability = calendarAvailability ?? CalendarAvailability()
+        self.completionStore = OnboardingCompletionStore(defaults: defaults)
+        self.hasCompletedOnboarding = completionStore.isCompleted
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-DetourResetOnboarding") {
+            completionStore.clear()
+            hasCompletedOnboarding = false
+        }
+        #endif
         api.setUnauthorizedHandler { [weak self] in
             Task { @MainActor in
                 self?.handleUnauthorized()
@@ -101,6 +115,7 @@ final class AppModel {
         self.profile = saved
         phase = .ready
         pendingHandleEdit = false
+        markOnboardingCompleted()
         BillingSession.shared.setUser(me.id)
         invalidate()
     }
@@ -196,6 +211,8 @@ final class AppModel {
             cleanupWarning = "Account deleted, but local photos could not be removed. \(error.localizedDescription)"
         }
         clearLocalSession(keepError: false)
+        completionStore.clear()
+        hasCompletedOnboarding = false
         phase = .signedOut
     }
 
@@ -246,6 +263,7 @@ final class AppModel {
         if let saved = me.profile {
             profile = saved
             phase = .ready
+            markOnboardingCompleted()
         } else {
             profile = .defaults
             phase = .onboarding
@@ -274,6 +292,11 @@ final class AppModel {
         if !keepError {
             lastError = nil
         }
+    }
+
+    private func markOnboardingCompleted() {
+        completionStore.markCompleted()
+        hasCompletedOnboarding = true
     }
 
     private func readable(_ error: Error) -> String {

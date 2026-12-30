@@ -1,56 +1,53 @@
 import SwiftUI
 
 private enum WelcomeStage: Equatable {
-    case landing
-    case guided
-    case quick
+    case story
     case login
 }
 
 struct WelcomeFlowView: View {
     @Environment(AppModel.self) private var app
-    @State private var stage: WelcomeStage = .landing
+    @State private var stage: WelcomeStage = .story
+    @State private var seeingIntro = false
     @State private var localError: String?
 
     var body: some View {
         @Bindable var app = app
         Group {
             switch stage {
-            case .landing:
-                WelcomeLandingView(
-                    onTakeDetour: {
-                        app.onboardingDraft = .fresh(route: .guided)
-                        stage = .guided
-                    }
-                )
-            case .guided:
-                GuidedOnboardingView(
-                    draft: $app.onboardingDraft,
-                    onFinished: { stage = .login }
-                )
-            case .quick:
-                QuickOnboardingView(
-                    draft: $app.onboardingDraft,
-                    onContinue: { stage = .login }
-                )
+            case .story:
+                if app.hasCompletedOnboarding && !seeingIntro {
+                    StoryReturningView(
+                        onTakeDetour: { stage = .login },
+                        onSeeIntro: {
+                            app.onboardingDraft = .fresh(route: .guided)
+                            seeingIntro = true
+                        }
+                    )
+                } else {
+                    StoryFlowView(
+                        draft: $app.onboardingDraft,
+                        isReplay: false,
+                        onFinished: { stage = .login },
+                        onCancelReplay: {}
+                    )
+                }
             case .login:
                 PersonaGateView(
                     adult: $app.onboardingDraft.adultAffirmed,
                     persona: $app.onboardingDraft.persona,
                     busy: app.isBusy,
                     error: localError ?? app.lastError,
-                    onBack: { stage = backFromLogin },
+                    onBack: { stage = .story },
                     onStart: { Task { await start() } }
                 )
             }
         }
         .background(Theme.canvas.ignoresSafeArea())
-    }
-
-    private var backFromLogin: WelcomeStage {
-        switch app.onboardingDraft.route {
-        case .guided: return .guided
-        case .quick: return .quick
+        .onAppear {
+            if app.onboardingDraft.route != .guided {
+                app.onboardingDraft = .fresh(route: .guided)
+            }
         }
     }
 
@@ -64,229 +61,6 @@ struct WelcomeFlowView: View {
             try await app.login(persona: app.onboardingDraft.persona, adult: true)
         } catch {
             localError = app.lastError ?? error.localizedDescription
-        }
-    }
-}
-
-struct WelcomeLandingView: View {
-    var onTakeDetour: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-                DetourWordmark(size: .title)
-
-                Image("DetourHero")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 280, maxHeight: .infinity)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Make today")
-                        .font(Theme.display())
-                        .foregroundStyle(Theme.ink)
-                    LimeHighlight(text: "a detour.")
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, Theme.rhythm)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-            Button("Take a detour", action: onTakeDetour)
-                .buttonStyle(LandingPillButtonStyle())
-                .accessibilityIdentifier("welcome-guided")
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, Theme.rhythm)
-                .padding(.bottom, Theme.margin)
-        }
-        .background(Theme.canvas.ignoresSafeArea())
-    }
-}
-
-struct GuidedOnboardingView: View {
-    @Binding var draft: OnboardingDraft
-    var onFinished: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            onboardingHeader(title: "Guided")
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-                    progress
-                    switch draft.guidedStep {
-                    case .interests:
-                        interestsStep
-                    case .duration:
-                        durationStep
-                    case .reclaim:
-                        reclaimStep
-                    }
-                }
-                .padding(Theme.margin)
-            }
-            footer
-        }
-        .background(Theme.canvas.ignoresSafeArea())
-    }
-
-    private var progress: some View {
-        Text(stepLabel)
-            .font(Theme.body(.footnote).weight(.semibold))
-            .foregroundStyle(Theme.forest)
-            .accessibilityLabel(stepLabel)
-    }
-
-    private var stepLabel: String {
-        switch draft.guidedStep {
-        case .interests: return "Step 1 of 3 · What sounds good?"
-        case .duration: return "Step 2 of 3 · How long is a detour?"
-        case .reclaim: return "Step 3 of 3 · Optional time tradeoff"
-        }
-    }
-
-    private var interestsStep: some View {
-        VStack(alignment: .leading, spacing: Theme.rhythm) {
-            Text("Pick a few sparks")
-                .font(Theme.display(.title))
-                .foregroundStyle(Theme.ink)
-            Text("Choose 3 to 5.")
-                .font(Theme.body())
-                .foregroundStyle(Theme.inkSoft)
-            FlowInterestChips(selection: $draft.interests)
-        }
-    }
-
-    private var durationStep: some View {
-        VStack(alignment: .leading, spacing: Theme.rhythm) {
-            Text("A window that fits")
-                .font(Theme.display(.title))
-                .foregroundStyle(Theme.ink)
-            Text("This is the length Detour will look for. You can change it later.")
-                .font(Theme.body())
-                .foregroundStyle(Theme.inkSoft)
-            HStack(spacing: Theme.rhythm) {
-                ForEach(Profile.minuteChoices, id: \.self) { minutes in
-                    Button("\(minutes)m") {
-                        draft.minutes = minutes
-                    }
-                    .font(Theme.body(.subheadline).weight(.semibold))
-                    .foregroundStyle(draft.minutes == minutes ? Theme.forest : Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: Theme.target)
-                    .background(draft.minutes == minutes ? Theme.lime : Theme.canvasMuted)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .accessibilityLabel("\(minutes) minutes")
-                    .accessibilityAddTraits(draft.minutes == minutes ? .isSelected : [])
-                }
-            }
-        }
-    }
-
-    private var reclaimStep: some View {
-        VStack(alignment: .leading, spacing: Theme.rhythm) {
-            Text("Trade a little phone time?")
-                .font(Theme.display(.title))
-                .foregroundStyle(Theme.ink)
-            Text("Optional. Type your own daily phone minutes if you want. Detour does not read Screen Time or guess your usage.")
-                .font(Theme.body())
-                .foregroundStyle(Theme.inkSoft)
-
-            FieldLabel(text: "Daily phone minutes, if you want to enter them")
-            TextField(
-                "e.g. 90",
-                text: Binding(
-                    get: { draft.phoneMinutes.map(String.init) ?? "" },
-                    set: { raw in
-                        let digits = raw.filter(\.isNumber)
-                        draft.setPhoneMinutes(digits.isEmpty ? nil : Int(digits))
-                    }
-                )
-            )
-            .keyboardType(.numberPad)
-            .font(Theme.body())
-            .padding(.horizontal, Theme.margin)
-            .frame(minHeight: Theme.target)
-            .background(Color.white.opacity(0.55))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .accessibilityIdentifier("phone-minutes")
-            .accessibilityLabel("Daily phone minutes")
-
-            if let phone = draft.phoneMinutes, phone > 0 {
-                Text("Minutes to reclaim: \(draft.reclaimedMinutes)")
-                    .font(Theme.body())
-                    .foregroundStyle(Theme.ink)
-                Slider(
-                    value: Binding(
-                        get: { Double(draft.reclaimedMinutes) },
-                        set: { draft.setReclaimedMinutes(Int($0.rounded())) }
-                    ),
-                    in: 0...Double(phone),
-                    step: 5
-                )
-                .tint(Theme.forest)
-                .accessibilityIdentifier("reclaim-slider")
-                .accessibilityLabel("Minutes to reclaim")
-                .accessibilityValue("\(draft.reclaimedMinutes) minutes")
-
-                if let fit = OnboardingLogic.weeklyQuestFit(
-                    reclaimedMinutes: draft.reclaimedMinutes,
-                    durationMinutes: draft.minutes,
-                    phoneMinutes: phone
-                ) {
-                    Text("If you reclaimed that time, about \(fit) \(draft.minutes)-minute quests could fit in a week. This uses only the numbers you typed.")
-                        .font(Theme.body(.callout))
-                        .foregroundStyle(Theme.forest)
-                        .accessibilityIdentifier("weekly-fit")
-                }
-            }
-        }
-    }
-
-    private var footer: some View {
-        VStack(spacing: Theme.rhythm) {
-            Button("Continue") {
-                advance()
-            }
-            .buttonStyle(PrimaryButtonStyle(enabled: canAdvance))
-            .disabled(!canAdvance)
-            .accessibilityIdentifier("onboarding-continue")
-
-            if draft.guidedStep != .interests {
-                Button("Back") { retreat() }
-                    .font(Theme.body(.headline))
-                    .foregroundStyle(Theme.forest)
-                    .frame(minHeight: Theme.target)
-            }
-        }
-        .padding(Theme.margin)
-        .background(Theme.canvas)
-    }
-
-    private var canAdvance: Bool {
-        switch draft.guidedStep {
-        case .interests: return draft.canContinueInterests
-        case .duration, .reclaim: return true
-        }
-    }
-
-    private func advance() {
-        switch draft.guidedStep {
-        case .interests: draft.guidedStep = .duration
-        case .duration: draft.guidedStep = .reclaim
-        case .reclaim: onFinished()
-        }
-    }
-
-    private func retreat() {
-        switch draft.guidedStep {
-        case .duration: draft.guidedStep = .interests
-        case .reclaim: draft.guidedStep = .duration
-        case .interests: break
         }
     }
 }
@@ -412,16 +186,18 @@ struct ReplayOnboardingView: View {
     var body: some View {
         @Bindable var app = app
         VStack(spacing: 0) {
-            HStack {
-                Button("Cancel") { app.cancelReplay() }
-                    .font(Theme.body(.headline))
-                    .foregroundStyle(Theme.forest)
-                    .frame(minHeight: Theme.target)
-                    .accessibilityIdentifier("replay-cancel")
-                Spacer()
-                DetourWordmark()
+            if app.replayRoute == .quick {
+                HStack {
+                    Button("Cancel") { app.cancelReplay() }
+                        .font(Theme.body(.headline))
+                        .foregroundStyle(Theme.forest)
+                        .frame(minHeight: Theme.target)
+                        .accessibilityIdentifier("replay-cancel")
+                    Spacer()
+                    DetourWordmark()
+                }
+                .padding(.horizontal, Theme.margin)
             }
-            .padding(.horizontal, Theme.margin)
 
             if app.replayRoute == .quick {
                 QuickOnboardingView(
@@ -429,9 +205,11 @@ struct ReplayOnboardingView: View {
                     onContinue: { Task { await save() } }
                 )
             } else {
-                GuidedOnboardingView(
+                StoryFlowView(
                     draft: $app.onboardingDraft,
-                    onFinished: { Task { await save() } }
+                    isReplay: true,
+                    onFinished: { Task { await save() } },
+                    onCancelReplay: { app.cancelReplay() }
                 )
             }
 
