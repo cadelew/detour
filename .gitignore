@@ -1,0 +1,30 @@
+# Dependencies and build
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local embedded database and runtime state
+server/.local/
+.local/
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+
+# Logs and OS
+*.log
+.DS_Store
+
+# iOS / Xcode
+ios/Detour.xcodeproj/
+ios/*.xcworkspace/
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.swiftpm/
+
+# Editor
+.idea/
+.vscode/

@@ -1,0 +1,110 @@
+name: Detour
+# Optional RevenueCat SDK overlay. Default generate ignores it unless DETOUR_ENABLE_REVENUECAT is set.
+include:
+  - path: Detour/Billing/project.revenuecat.yml
+    relativePaths: false
+    enable: ${DETOUR_ENABLE_REVENUECAT}
+options:
+  bundleIdPrefix: app.detour
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+targets:
+  Detour:
+    type: application
+    platform: iOS
+    sources:
+      - path: Detour
+        excludes:
+          - "**/.DS_Store"
+          - "Billing/*.yml"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.detour.ios
+        PRODUCT_NAME: Detour
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Detour
+        INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.lifestyle"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        DETOUR_REVENUECAT_ENABLED: "NO"
+        REVENUECAT_PUBLIC_API_KEY: ""
+    info:
+      path: Detour/Info.plist
+      properties:
+        CFBundleDisplayName: Detour
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+        NSLocationWhenInUseUsageDescription: "Use your location once to suggest nearby places. Detour never shares it with your crew."
+        NSCalendarsFullAccessUsageDescription: "Find free time for quests on this device. Detour does not change events or upload your calendar."
+        DetourRevenueCatEnabled: "$(DETOUR_REVENUECAT_ENABLED)"
+        RevenueCatPublicAPIKey: "$(REVENUECAT_PUBLIC_API_KEY)"
+  DetourTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: DetourTests
+        excludes:
+          - "**/.DS_Store"
+      - path: SmokeSupport
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      - target: Detour
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.detour.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Detour.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Detour"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+  DetourUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: DetourUITests
+        excludes:
+          - "**/.DS_Store"
+      - path: SmokeSupport
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      - target: Detour
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.detour.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Detour
+schemes:
+  Detour:
+    build:
+      targets:
+        Detour: all
+        DetourTests: [test]
+        DetourUITests: [test]
+    test:
+      targets:
+        - DetourTests
+        - DetourUITests
+      gatherCoverageData: false

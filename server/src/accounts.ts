@@ -1,0 +1,337 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { Hono } from "hono";
+import { z } from "zod";
+import { ApiError, body, type Env, type Profile } from "./core.js";
+import { isUniqueViolation, type Database, type SQL } from "./db.js";
+
+export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export const PERSONAS = ["alex", "sam", "jo"] as const;
+export type Persona = (typeof PERSONAS)[number];
+
+export const INTERESTS = [
+  "outdoors",
+  "culture",
+  "creative",
+  "food",
+  "social",
+  "sports",
+] as const;
+export const ORIGINS = ["campus", "downtown", "southside", "anywhere"] as const;
+export const MINUTES = [15, 30, 60, 120] as const;
+
+export const DEFAULT_PROFILE_FIELDS = {
+  origin: "campus",
+  minutes: 60,
+  budgetCents: 1500,
+  radiusM: 2000,
+  stepFree: false,
+} as const;
+
+const LoginBody = z.strictObject({
+  persona: z.enum(PERSONAS),
+  adult: z.boolean(),
+});
+
+const EmptyBody = z.strictObject({});
+
+const ProfileBody = z.strictObject({
+  handle: z.string(),
+  interests: z.array(z.string()),
+  origin: z.string(),
+  minutes: z.number().int(),
+  budgetCents: z.number().int(),
+  radiusM: z.number().int(),
+  stepFree: z.boolean(),
+});
+
+type UserRow = {
+  id: string;
+  persona: string;
+  handle: string | null;
+  interests: unknown;
+  origin: string | null;
+  minutes: number | null;
+  budgetCents: number | null;
+  radiusM: number | null;
+  stepFree: boolean | null;
+};
+
+type TokenRow = {
+  userId: string;
+  expiresAt: string;
+};
+
+export type Me = {
+  id: string;
+  profile: Profile | null;
+};
+
+export function digestToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export function mintToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function normalizeHandle(handle: string): string {
+  return handle.trim().toLowerCase();
+}
+
+export function parseProfile(input: z.infer<typeof ProfileBody>): Profile {
+  const handle = normalizeHandle(input.handle);
+  if (!/^[a-z0-9_]{3,20}$/.test(handle)) {
+    throw new ApiError(422, "invalid", "Handle must be 3–20 characters of a-z, 0-9, or underscore");
+  }
+  const interests = input.interests.map((item) => item.trim());
+  if (interests.length < 3 || interests.length > 5) {
+    throw new ApiError(422, "invalid", "Pick 3 to 5 interests");
+  }
+  if (new Set(interests).size !== interests.length) {
+    throw new ApiError(422, "invalid", "Interests must be unique");
+  }
+  for (const interest of interests) {
+    if (!(INTERESTS as readonly string[]).includes(interest)) {
+      throw new ApiError(422, "invalid", "Unknown interest");
+    }
+  }
+  if (!(ORIGINS as readonly string[]).includes(input.origin)) {
+    throw new ApiError(422, "invalid", "Unknown origin");
+  }
+  if (!(MINUTES as readonly number[]).includes(input.minutes)) {
+    throw new ApiError(422, "invalid", "Minutes must be 15, 30, 60, or 120");
+  }
+  if (input.budgetCents < 0 || input.budgetCents > 10000) {
+    throw new ApiError(422, "invalid", "Budget must be between 0 and 10000 cents");
+  }
+  if (input.radiusM < 100 || input.radiusM > 5000) {
+    throw new ApiError(422, "invalid", "Radius must be between 100 and 5000 meters");
+  }
+  return {
+    handle,
+    interests,
+    origin: input.origin,
+    minutes: input.minutes,
+    budgetCents: input.budgetCents,
+    radiusM: input.radiusM,
+    stepFree: input.stepFree,
+  };
+}
+
+function parseInterests(value: unknown): string[] | null {
+  if (value == null) return null;
+  if (typeof value === "string") {
+    try {
+      return parseInterests(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+    return value;
+  }
+  return null;
+}
+
+export function profileFromRow(row: UserRow): Profile | null {
+  const interests = parseInterests(row.interests);
+  if (
+    !row.handle ||
+    !interests ||
+    !row.origin ||
+    row.minutes == null ||
+    row.budgetCents == null ||
+    row.radiusM == null ||
+    row.stepFree == null
+  ) {
+    return null;
+  }
+  return {
+    handle: row.handle,
+    interests,
+    origin: row.origin,
+    minutes: Number(row.minutes),
+    budgetCents: Number(row.budgetCents),
+    radiusM: Number(row.radiusM),
+    stepFree: Boolean(row.stepFree),
+  };
+}
+
+async function loadUser(sql: SQL, userId: string): Promise<UserRow | null> {
+  const rows = await sql.query<UserRow>(
+    `SELECT
+       id AS id,
+       persona AS persona,
+       handle AS handle,
+       interests AS interests,
+       origin AS origin,
+       minutes AS minutes,
+       budget_cents AS "budgetCents",
+       radius_m AS "radiusM",
+       step_free AS "stepFree"
+     FROM users
+     WHERE id = $1`,
+    [userId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function loadProfile(sql: SQL, userId: string): Promise<Profile | null> {
+  const user = await loadUser(sql, userId);
+  return user ? profileFromRow(user) : null;
+}
+
+export async function resolveBearer(
+  db: Database,
+  header: string | undefined,
+  now: Date,
+): Promise<string> {
+  if (!header || !header.startsWith("Bearer ")) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  const rows = await db.query<TokenRow>(
+    `SELECT user_id AS "userId", expires_at AS "expiresAt"
+     FROM auth_tokens
+     WHERE digest = $1`,
+    [digestToken(token)],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  if (new Date(row.expiresAt).getTime() <= now.getTime()) {
+    throw new ApiError(401, "unauthorized", "Session expired");
+  }
+  return row.userId;
+}
+
+export async function loginPersona(
+  db: Database,
+  persona: Persona,
+  adult: boolean,
+  now: Date,
+): Promise<{ token: string; expiresAt: string; me: Me }> {
+  if (!adult) {
+    throw new ApiError(403, "age_required", "Detour is for adults 18 and older");
+  }
+
+  return db.tx(async (sql) => {
+    const existing = await sql.query<{ id: string }>(
+      `SELECT id AS id FROM users WHERE persona = $1 FOR UPDATE`,
+      [persona],
+    );
+    let userId = existing[0]?.id;
+    if (!userId) {
+      userId = randomUUID();
+      await sql.query(
+        `INSERT INTO users (id, persona, created_at) VALUES ($1, $2, $3)`,
+        [userId, persona, now.toISOString()],
+      );
+    }
+    const token = mintToken();
+    const expiresAt = new Date(now.getTime() + TOKEN_TTL_MS);
+    await sql.query(
+      `INSERT INTO auth_tokens (digest, user_id, expires_at, created_at)
+       VALUES ($1, $2, $3, $4)`,
+      [digestToken(token), userId, expiresAt.toISOString(), now.toISOString()],
+    );
+    const user = await loadUser(sql, userId);
+    if (!user) {
+      throw new ApiError(500, "internal", "Account could not be loaded");
+    }
+    return {
+      token,
+      expiresAt: expiresAt.toISOString(),
+      me: { id: user.id, profile: profileFromRow(user) },
+    };
+  });
+}
+
+export const accountRoutes = new Hono<Env>();
+
+accountRoutes.get("/me", async (c) => {
+  const user = await loadUser(c.var.db, c.var.userId);
+  if (!user) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  return c.json({ id: user.id, profile: profileFromRow(user) } satisfies Me);
+});
+
+accountRoutes.put("/me", async (c) => {
+  const profile = parseProfile(await body(c, ProfileBody));
+  try {
+    await c.var.db.query(
+      `UPDATE users
+       SET handle = $2,
+           interests = $3::jsonb,
+           origin = $4,
+           minutes = $5,
+           budget_cents = $6,
+           radius_m = $7,
+           step_free = $8
+       WHERE id = $1`,
+      [
+        c.var.userId,
+        profile.handle,
+        JSON.stringify(profile.interests),
+        profile.origin,
+        profile.minutes,
+        profile.budgetCents,
+        profile.radiusM,
+        profile.stepFree,
+      ],
+    );
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new ApiError(409, "handle_taken", "That handle is already taken");
+    }
+    throw error;
+  }
+  return c.json({ id: c.var.userId, profile } satisfies Me);
+});
+
+accountRoutes.post("/logout", async (c) => {
+  await body(c, EmptyBody);
+  const header = c.req.header("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+  if (token) {
+    await c.var.db.query(`DELETE FROM auth_tokens WHERE digest = $1`, [digestToken(token)]);
+  }
+  return c.json({ ok: true });
+});
+
+accountRoutes.delete("/account", async (c) => {
+  await c.var.db.tx(async (sql) => {
+    await sql.query(`SELECT id AS id FROM users WHERE id = $1 FOR UPDATE`, [c.var.userId]);
+    await sql.query(`DELETE FROM users WHERE id = $1`, [c.var.userId]);
+  });
+  return c.json({ ok: true });
+});
+
+export async function handleDevLogin(c: {
+  req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };
+  var: { db: Database; now: Date };
+  json: (body: unknown, status?: number) => Response;
+}): Promise<Response> {
+  const contentType = c.req.header("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new ApiError(400, "bad_json", "Request body must be JSON");
+  }
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    throw new ApiError(400, "bad_json", "Request body is not valid JSON");
+  }
+  const parsed = LoginBody.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw new ApiError(422, "invalid", issue?.message ?? "Invalid login");
+  }
+  const result = await loginPersona(c.var.db, parsed.data.persona, parsed.data.adult, c.var.now);
+  return c.json(result);
+}

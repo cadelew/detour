@@ -1,0 +1,12 @@
+# Optional overlay. Default `xcodegen generate` ignores this file.
+# Enable with: DETOUR_ENABLE_REVENUECAT=1 xcodegen generate
+# Pins the official SwiftPM package. Do not add RevenueCatUI until a later paywall task.
+packages:
+  RevenueCat:
+    url: https://github.com/RevenueCat/purchases-ios-spm.git
+    exactVersion: 5.115.1
+targets:
+  Detour:
+    dependencies:
+      - package: RevenueCat
+        product: RevenueCat
