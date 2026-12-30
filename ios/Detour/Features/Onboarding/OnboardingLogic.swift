@@ -14,10 +14,20 @@ enum OnboardingRoute: String, Equatable, Sendable, CaseIterable, Identifiable {
     }
 }
 
-enum GuidedStep: Int, Equatable, Sendable, CaseIterable {
-    case interests
-    case duration
-    case reclaim
+enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
+    case welcome = 0
+    case problem
+    case promise
+    case time
+    case payoff
+    case cravings
+    case launch
+
+    var id: Int { rawValue }
+
+    var progress: Double { Double(rawValue) }
+
+    static var lastIndex: Int { launch.rawValue }
 }
 
 struct OnboardingDraft: Equatable, Sendable {
@@ -28,25 +38,22 @@ struct OnboardingDraft: Equatable, Sendable {
     var radiusM: Int
     var stepFree: Bool
     var handle: String
-    /// Optional self-entered daily phone minutes. Never persisted.
-    var phoneMinutes: Int?
-    /// Minutes the person wants to reclaim. Clamped to `phoneMinutes` when that value exists.
-    var reclaimedMinutes: Int
-    var guidedStep: GuidedStep
+    var weeklyHours: Int?
     var adultAffirmed: Bool
     var persona: Persona
 
+    static let weeklyHourChoices = [1, 2, 4, 6]
+    static let fallbackWeeklyHours = 2
+
     static let disclosedDefaults = OnboardingDraft(
         route: .guided,
-        interests: Profile.defaults.interests,
-        minutes: Profile.defaults.minutes,
+        interests: [],
+        minutes: 60,
         budgetCents: Profile.defaults.budgetCents,
         radiusM: Profile.defaults.radiusM,
         stepFree: Profile.defaults.stepFree,
         handle: "",
-        phoneMinutes: nil,
-        reclaimedMinutes: 0,
-        guidedStep: .interests,
+        weeklyHours: nil,
         adultAffirmed: false,
         persona: .alex
     )
@@ -54,6 +61,10 @@ struct OnboardingDraft: Equatable, Sendable {
     static func fresh(route: OnboardingRoute = .guided) -> OnboardingDraft {
         var draft = disclosedDefaults
         draft.route = route
+        if route == .quick {
+            draft.interests = Profile.defaults.interests
+            draft.minutes = Profile.defaults.minutes
+        }
         return draft
     }
 
@@ -66,9 +77,7 @@ struct OnboardingDraft: Equatable, Sendable {
             radiusM: profile.radiusM,
             stepFree: profile.stepFree,
             handle: profile.handle,
-            phoneMinutes: nil,
-            reclaimedMinutes: 0,
-            guidedStep: .interests,
+            weeklyHours: nil,
             adultAffirmed: true,
             persona: .alex
         )
@@ -92,31 +101,25 @@ struct OnboardingDraft: Equatable, Sendable {
         }
     }
 
-    mutating func setPhoneMinutes(_ value: Int?) {
-        if let value {
-            let clamped = min(max(value, 0), 24 * 60)
-            phoneMinutes = clamped
-            if reclaimedMinutes > clamped {
-                reclaimedMinutes = clamped
-            }
-        } else {
-            phoneMinutes = nil
-            reclaimedMinutes = 0
-        }
+    mutating func applySurpriseInterests(using pick: ([String]) -> [String] = StoryLogic.surpriseInterests) {
+        interests = pick(Profile.interestChoices)
     }
 
-    mutating func setReclaimedMinutes(_ value: Int) {
-        let ceiling = phoneMinutes ?? 0
-        reclaimedMinutes = min(max(value, 0), ceiling)
+    func resolvedWeeklyHours() -> Int {
+        if let weeklyHours, Self.weeklyHourChoices.contains(weeklyHours) {
+            return weeklyHours
+        }
+        return Self.fallbackWeeklyHours
     }
 
     func makeProfile(handle fallbackHandle: String, origin: String = Profile.portableOrigin) -> Profile {
         let resolvedHandle = handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? fallbackHandle
             : handle
+        let savedInterests = canContinueInterests ? uniqueInterests : Profile.defaults.interests
         return Profile(
             handle: resolvedHandle,
-            interests: uniqueInterests.isEmpty ? Profile.defaults.interests : uniqueInterests,
+            interests: savedInterests,
             origin: origin,
             minutes: Profile.minuteChoices.contains(minutes) ? minutes : Profile.defaults.minutes,
             budgetCents: budgetCents,
@@ -126,12 +129,138 @@ struct OnboardingDraft: Equatable, Sendable {
     }
 }
 
-enum OnboardingLogic {
-    /// `floor(7 × reclaimed / duration)` with reclaimed never exceeding the self-entered phone minutes.
-    static func weeklyQuestFit(reclaimedMinutes: Int, durationMinutes: Int, phoneMinutes: Int?) -> Int? {
-        guard let phoneMinutes, phoneMinutes > 0, durationMinutes > 0 else { return nil }
-        let reclaimed = min(max(reclaimedMinutes, 0), phoneMinutes)
-        guard reclaimed > 0 else { return 0 }
-        return (7 * reclaimed) / durationMinutes
+enum StoryLogic {
+    static let cravingLabels: [String: String] = [
+        "outdoors": "Fresh air",
+        "social": "Time with friends",
+        "food": "Good food",
+        "creative": "Making things",
+        "culture": "Art and culture",
+        "sports": "Getting moving",
+    ]
+
+    static func canAdvance(from page: StoryPage, draft: OnboardingDraft) -> Bool {
+        switch page {
+        case .time:
+            return draft.weeklyHours.map(OnboardingDraft.weeklyHourChoices.contains) ?? false
+        case .cravings:
+            return draft.canContinueInterests
+        case .welcome, .problem, .promise, .payoff, .launch:
+            return true
+        }
+    }
+
+    static func page(for progress: Double) -> StoryPage {
+        let index = min(max(Int(progress.rounded()), 0), StoryPage.lastIndex)
+        return StoryPage(rawValue: index) ?? .welcome
+    }
+
+    static func clampedProgress(_ progress: Double) -> Double {
+        min(max(progress, 0), Double(StoryPage.lastIndex))
+    }
+
+    /// Live drag value. Forward motion stops at the current page when that page still needs an answer.
+    static func dragProgress(from start: Double, translation: Double, pageWidth: Double, draft: OnboardingDraft) -> Double {
+        guard pageWidth > 0 else { return clampedProgress(start) }
+        let proposed = clampedProgress(start - translation / pageWidth)
+        let origin = page(for: start)
+        if proposed > origin.progress, !canAdvance(from: origin, draft: draft) {
+            let overflow = proposed - origin.progress
+            return origin.progress + min(overflow, 0.18) * 0.35
+        }
+        return proposed
+    }
+
+    static func snapTarget(progress: Double, from start: Double, draft: OnboardingDraft) -> Double {
+        let origin = page(for: start)
+        let proposed = page(for: progress)
+        if proposed.rawValue > origin.rawValue, !canAdvance(from: origin, draft: draft) {
+            return origin.progress
+        }
+        if proposed.rawValue > origin.rawValue + 1 {
+            return Double(origin.rawValue + 1)
+        }
+        if proposed.rawValue < origin.rawValue - 1 {
+            return Double(origin.rawValue - 1)
+        }
+        return proposed.progress
+    }
+
+    static func payoffHours(weeklyHours: Int?) -> Int {
+        let weekly = weeklyHours.flatMap { OnboardingDraft.weeklyHourChoices.contains($0) ? $0 : nil }
+            ?? OnboardingDraft.fallbackWeeklyHours
+        return weekly * 52
+    }
+
+    static func payoffDaysLine(weeklyHours: Int?) -> String {
+        switch payoffHours(weeklyHours: weeklyHours) {
+        case 52: return "Over 2 full days of adventures, laughs and firsts. Let's start with one."
+        case 104: return "Over 4 full days of adventures, laughs and firsts. Let's start with one."
+        case 208: return "Over 8 full days of adventures, laughs and firsts. Let's start with one."
+        case 312: return "13 full days of adventures, laughs and firsts. Let's start with one."
+        default: return "Over 4 full days of adventures, laughs and firsts. Let's start with one."
+        }
+    }
+
+    static func durationPhrase(minutes: Int) -> String {
+        switch minutes {
+        case 15: return "15 minutes"
+        case 30: return "30 minutes"
+        case 120: return "2 hours"
+        default: return "1 hour"
+        }
+    }
+
+    static func mirrorLine(interests: [String], minutes: Int) -> String {
+        var seen = Set<String>()
+        let labels = interests.compactMap { interest -> String? in
+            guard seen.insert(interest).inserted else { return nil }
+            return cravingLabels[interest]
+        }
+        guard labels.count >= 3 else {
+            return "We'll start you with a bit of everything. Change it anytime in Settings."
+        }
+        let lowered = labels.enumerated().map { index, label in
+            index == 0 ? label : label.localizedLowercase
+        }
+        let joined: String
+        if lowered.count == 1 {
+            joined = lowered[0]
+        } else if lowered.count == 2 {
+            joined = "\(lowered[0]) and \(lowered[1])"
+        } else {
+            joined = lowered.dropLast().joined(separator: ", ") + " and " + (lowered.last ?? "")
+        }
+        return "\(joined), \(durationPhrase(minutes: minutes)) at a time."
+    }
+
+    static func surpriseInterests(from choices: [String] = Profile.interestChoices) -> [String] {
+        Array(choices.shuffled().prefix(3))
+    }
+
+    static func isRendered(page: StoryPage, progress: Double) -> Bool {
+        abs(page.progress - progress) < 1.5
+    }
+}
+
+struct OnboardingCompletionStore: @unchecked Sendable {
+    static let key = "detour.onboarding.completed.v1"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    var isCompleted: Bool {
+        defaults.bool(forKey: Self.key)
+    }
+
+    func markCompleted() {
+        defaults.set(true, forKey: Self.key)
+    }
+
+    func clear() {
+        defaults.removeObject(forKey: Self.key)
     }
 }
