@@ -26,67 +26,186 @@ final class OnboardingLogicTests: XCTestCase {
         store.clear()
         XCTAssertFalse(store.isCompleted)
     }
-    func testPageOrderIsSevenScreens() {
-        XCTAssertEqual(StoryPage.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 6])
-        XCTAssertEqual(StoryLogic.page(for: 0), .welcome)
-        XCTAssertEqual(StoryLogic.page(for: 6), .launch)
+
+    func testFirstNameStoreKeepsASanitizedNameOnDevice() {
+        let suite = UserDefaults(suiteName: suiteName)!
+        let store = FirstNameStore(defaults: suite)
+        XCTAssertEqual(store.firstName, "")
+        store.save("  Caden   Lewis  ")
+        XCTAssertEqual(store.firstName, "Caden Lewis")
+        store.save("   ")
+        XCTAssertEqual(store.firstName, "")
+        store.save("Riley")
+        store.clear()
+        XCTAssertEqual(store.firstName, "")
     }
 
-    func testTimeAndCravingsGateForwardMotion() {
+    func testPageOrderIsElevenScreens() {
+        XCTAssertEqual(StoryPage.allCases.map(\.rawValue), Array(0...10))
+        XCTAssertEqual(StoryPage.count, 11)
+        XCTAssertEqual(StoryLogic.page(for: 0), .welcome)
+        XCTAssertEqual(StoryLogic.page(for: 1), .name)
+        XCTAssertEqual(StoryLogic.page(for: 5), .promise)
+        XCTAssertEqual(StoryLogic.page(for: 6), .blocker)
+        XCTAssertEqual(StoryLogic.page(for: 9), .length)
+        XCTAssertEqual(StoryLogic.page(for: 10), .launch)
+        XCTAssertTrue(StoryPage.payoff.usesDarkChrome)
+        XCTAssertTrue(StoryPage.cravings.usesDarkChrome)
+        XCTAssertFalse(StoryPage.promise.usesDarkChrome)
+    }
+
+    func testScrollAgeBlockerAndCravingsGateForwardMotion() {
         var draft = OnboardingDraft.fresh()
         XCTAssertTrue(StoryLogic.canAdvance(from: .welcome, draft: draft))
-        XCTAssertFalse(StoryLogic.canAdvance(from: .time, draft: draft))
-        draft.weeklyHours = 2
-        XCTAssertTrue(StoryLogic.canAdvance(from: .time, draft: draft))
+        XCTAssertTrue(StoryLogic.canAdvance(from: .name, draft: draft))
+        XCTAssertFalse(StoryLogic.canAdvance(from: .scroll, draft: draft))
+        draft.scrollBand = .oneToTwo
+        XCTAssertTrue(StoryLogic.canAdvance(from: .scroll, draft: draft))
+        XCTAssertFalse(StoryLogic.canAdvance(from: .age, draft: draft))
+        draft.ageBand = .twentyFiveToThirtyFour
+        XCTAssertTrue(StoryLogic.canAdvance(from: .age, draft: draft))
+        XCTAssertFalse(StoryLogic.canAdvance(from: .blocker, draft: draft))
+        draft.blocker = .tooTired
+        XCTAssertTrue(StoryLogic.canAdvance(from: .blocker, draft: draft))
         XCTAssertFalse(StoryLogic.canAdvance(from: .cravings, draft: draft))
         draft.interests = ["outdoors", "food", "social"]
         XCTAssertTrue(StoryLogic.canAdvance(from: .cravings, draft: draft))
+        XCTAssertTrue(StoryLogic.canAdvance(from: .length, draft: draft))
     }
 
     func testSkipAndBackKeepAnswers() {
         var draft = OnboardingDraft.fresh()
-        draft.weeklyHours = 4
+        draft.firstName = "Caden"
+        draft.scrollBand = .fiveToSix
+        draft.ageBand = .eighteenToTwentyFour
+        draft.blocker = .phone
         draft.minutes = 30
         draft.interests = ["culture", "creative", "sports"]
-        XCTAssertEqual(StoryPage.launch.progress, 6)
-        XCTAssertEqual(StoryLogic.page(for: 2), .promise)
-        XCTAssertEqual(draft.weeklyHours, 4)
+        XCTAssertEqual(StoryPage.launch.progress, 10)
+        XCTAssertEqual(StoryLogic.page(for: 3), .age)
+        XCTAssertEqual(StoryLogic.page(for: 5), .promise)
+        XCTAssertEqual(draft.firstName, "Caden")
+        XCTAssertEqual(draft.scrollBand, .fiveToSix)
+        XCTAssertEqual(draft.ageBand, .eighteenToTwentyFour)
+        XCTAssertEqual(draft.blocker, .phone)
         XCTAssertEqual(draft.minutes, 30)
         XCTAssertEqual(draft.interests, ["culture", "creative", "sports"])
         XCTAssertTrue(draft.canContinueInterests)
     }
 
+    func testSkipFallbacksUseAGeneralSample() {
+        let draft = OnboardingDraft.fresh()
+        XCTAssertNil(StoryLogic.displayFirstName(draft.firstName))
+        XCTAssertEqual(draft.minutes, 60)
+        XCTAssertEqual(StoryLogic.sampleHeadline(firstName: draft.firstName, isReplay: false), "Here's one for you.")
+        XCTAssertEqual(StoryLogic.sampleDetour(for: draft).title, "Three outdoor sits")
+        XCTAssertEqual(StoryLogic.reflectionLine(blocker: draft.blocker, firstName: draft.firstName), "We'll pick something. You just go.")
+    }
+
     func testFlickTurnsPageBeforeHalfway() {
         var draft = OnboardingDraft.fresh()
-        draft.weeklyHours = 2
+        draft.scrollBand = .oneToTwo
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 1.2, predicted: 1.3, from: 1, draft: draft),
-            1
-        )
-        XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 1.26, predicted: 1.3, from: 1, draft: draft),
+            StoryLogic.snapTarget(progress: 2.2, predicted: 2.3, from: 2, draft: draft),
             2
         )
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 1.1, predicted: 1.6, from: 1, draft: draft),
-            2
+            StoryLogic.snapTarget(progress: 2.26, predicted: 2.3, from: 2, draft: draft),
+            3
         )
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 1.8, predicted: 1.4, from: 2, draft: draft),
-            1
+            StoryLogic.snapTarget(progress: 2.1, predicted: 2.6, from: 2, draft: draft),
+            3
+        )
+        XCTAssertEqual(
+            StoryLogic.snapTarget(progress: 2.8, predicted: 2.4, from: 3, draft: draft),
+            2
         )
     }
 
-    func testPayoffMathForAllFourAnswers() {
-        XCTAssertEqual(StoryLogic.payoffHours(weeklyHours: 1), 52)
-        XCTAssertEqual(StoryLogic.payoffHours(weeklyHours: 2), 104)
-        XCTAssertEqual(StoryLogic.payoffHours(weeklyHours: 4), 208)
-        XCTAssertEqual(StoryLogic.payoffHours(weeklyHours: 6), 312)
-        XCTAssertEqual(StoryLogic.payoffHours(weeklyHours: nil), 104)
-        XCTAssertTrue(StoryLogic.payoffDaysLine(weeklyHours: 1).hasPrefix("Over 2 full days"))
-        XCTAssertTrue(StoryLogic.payoffDaysLine(weeklyHours: 2).hasPrefix("Over 4 full days"))
-        XCTAssertTrue(StoryLogic.payoffDaysLine(weeklyHours: 4).hasPrefix("Over 8 full days"))
-        XCTAssertTrue(StoryLogic.payoffDaysLine(weeklyHours: 6).hasPrefix("13 full days"))
+    func testPayoffMathUsesScrollAndAgeBands() {
+        XCTAssertEqual(StoryLogic.daysPerYear(scroll: .underOne), 8)
+        XCTAssertEqual(StoryLogic.daysPerYear(scroll: .oneToTwo), 23)
+        XCTAssertEqual(StoryLogic.daysPerYear(scroll: .threeToFour), 53)
+        XCTAssertEqual(StoryLogic.daysPerYear(scroll: .fiveToSix), 84)
+        XCTAssertEqual(StoryLogic.daysPerYear(scroll: .sevenPlus), 122)
+        XCTAssertEqual(StoryLogic.daysPerYear(scroll: nil), 53)
+        XCTAssertEqual(StoryLogic.hoursPerYear(scroll: .threeToFour), 1278)
+        XCTAssertEqual(StoryLogic.yearsOfLife(scroll: .threeToFour, age: .twentyFiveToThirtyFour), 50 * 3.5 / 24, accuracy: 0.001)
+        XCTAssertEqual(StoryLogic.lifeAmount(scroll: .threeToFour, age: .twentyFiveToThirtyFour).value, 7.3, accuracy: 0.001)
+        XCTAssertEqual(StoryLogic.lifeAmount(scroll: .threeToFour, age: .twentyFiveToThirtyFour).unit, "years in your life")
+        XCTAssertEqual(StoryLogic.lifeAmount(scroll: .underOne, age: .fiftyFivePlus).value, 0.4, accuracy: 0.001)
+        XCTAssertEqual(StoryLogic.lifeAmount(scroll: .underOne, age: .fiftyFivePlus).unit, "years in your life")
+        XCTAssertEqual(StoryLogic.formattedHours(1278), "1,278")
+        XCTAssertEqual(StoryLogic.formattedYears(7.3), "7.3")
+        XCTAssertEqual(StoryLogic.formattedYears(0.4), "0.4")
+    }
+
+    func testReflectionCopyUsesBlockerAndOptionalName() {
+        XCTAssertEqual(
+            StoryLogic.reflectionLine(blocker: .groupChat, firstName: ""),
+            "Then don't wait for the group chat. Start solo. Bring friends when they're ready."
+        )
+        XCTAssertEqual(
+            StoryLogic.reflectionLine(blocker: .tooTired, firstName: "Caden"),
+            "Caden, then don't plan. We'll pick something. You just go."
+        )
+        XCTAssertEqual(
+            StoryLogic.reflectionLine(blocker: .unknown, firstName: "  "),
+            "You don't have to know. We'll bring the ideas to you."
+        )
+        XCTAssertEqual(
+            StoryLogic.reflectionLine(blocker: .phone, firstName: "Riley"),
+            "Riley, then let's give your phone a better job. Open it, pick a detour, put it away."
+        )
+        XCTAssertEqual(StoryLogic.welcomeBackHeadline(firstName: "Caden"), "Welcome back, Caden.")
+        XCTAssertEqual(StoryLogic.welcomeBackHeadline(firstName: ""), "Welcome back.")
+        XCTAssertEqual(StoryLogic.sampleHeadline(firstName: "Caden", isReplay: false), "Caden, here's one for you.")
+    }
+
+    func testSampleDetourUsesFirstCravingAndLongestFit() {
+        XCTAssertEqual(SampleDetours.all.count, 12)
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["food", "outdoors", "social"], minutes: 30).title,
+            "Three flavors in a bite"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["food", "outdoors", "social"], minutes: 60).title,
+            "Pocket picnic"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["social"], minutes: 15).title,
+            "Specific compliment"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["social"], minutes: 30).title,
+            "One curious question"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["creative"], minutes: 30).title,
+            "Find three shapes"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["creative"], minutes: 120).title,
+            "Album-cover photo walk"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: [], minutes: 15).title,
+            "Name the sky"
+        )
+        XCTAssertEqual(
+            SampleDetours.match(interests: ["sports"], minutes: 60).minutes,
+            45
+        )
+    }
+
+    func testFirstNameSanitizingClipsAndIgnoresBlankInput() {
+        XCTAssertEqual(StoryLogic.sanitizedFirstName("  Ada  Lovelace "), "Ada Lovelace")
+        XCTAssertEqual(StoryLogic.clippedFirstNameInput(String(repeating: "a", count: 30)).count, StoryLogic.firstNameLimit)
+        XCTAssertNil(StoryLogic.displayFirstName("\n"))
+        var profile = OnboardingDraft.fresh()
+        profile.firstName = "Caden"
+        XCTAssertEqual(profile.makeProfile(handle: "alex").handle, "alex")
     }
 
     func testMirrorLineCapitalizesFirstLabelOnly() {
@@ -131,21 +250,27 @@ final class OnboardingLogicTests: XCTestCase {
         XCTAssertEqual(draft.interests, ["food", "social", "sports"])
         XCTAssertEqual(draft.minutes, 30)
         XCTAssertEqual(draft.handle, "alex")
-        XCTAssertNil(draft.weeklyHours)
+        XCTAssertEqual(draft.firstName, "")
+        XCTAssertNil(draft.blocker)
+        XCTAssertNil(draft.scrollBand)
+        XCTAssertNil(draft.ageBand)
     }
 
     func testFreshDraftStartsEmpty() {
         let draft = OnboardingDraft.fresh()
         XCTAssertTrue(draft.interests.isEmpty)
-        XCTAssertNil(draft.weeklyHours)
+        XCTAssertEqual(draft.firstName, "")
+        XCTAssertNil(draft.blocker)
+        XCTAssertNil(draft.scrollBand)
+        XCTAssertNil(draft.ageBand)
         XCTAssertEqual(draft.minutes, 60)
     }
 
     func testForwardDragResistsWhenAnswerMissing() {
         let draft = OnboardingDraft.fresh()
-        let dragged = StoryLogic.dragProgress(from: 3, translation: -200, pageWidth: 400, draft: draft)
-        XCTAssertLessThan(dragged, 3.2)
-        XCTAssertEqual(StoryLogic.snapTarget(progress: dragged, predicted: dragged, from: 3, draft: draft), 3)
+        let dragged = StoryLogic.dragProgress(from: 2, translation: -200, pageWidth: 400, draft: draft)
+        XCTAssertLessThan(dragged, 2.2)
+        XCTAssertEqual(StoryLogic.snapTarget(progress: dragged, predicted: dragged, from: 2, draft: draft), 2)
     }
 
     func testOnboardingRoutesAreGuidedAndQuickOnly() {

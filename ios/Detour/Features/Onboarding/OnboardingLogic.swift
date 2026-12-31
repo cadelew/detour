@@ -16,11 +16,15 @@ enum OnboardingRoute: String, Equatable, Sendable, CaseIterable, Identifiable {
 
 enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
     case welcome = 0
-    case problem
-    case promise
-    case time
+    case name
+    case scroll
+    case age
     case payoff
+    case promise
+    case blocker
+    case reflection
     case cravings
+    case length
     case launch
 
     var id: Int { rawValue }
@@ -28,6 +32,91 @@ enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
     var progress: Double { Double(rawValue) }
 
     static var lastIndex: Int { launch.rawValue }
+
+    static var count: Int { allCases.count }
+
+    /// Payoff and cravings sit on a dark scene; the rest use forest ink on a light wash.
+    var usesDarkChrome: Bool {
+        self == .payoff || self == .cravings
+    }
+}
+
+enum ScrollBand: String, Equatable, Sendable, CaseIterable, Identifiable {
+    case underOne
+    case oneToTwo
+    case threeToFour
+    case fiveToSix
+    case sevenPlus
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .underOne: return "Under 1 hour"
+        case .oneToTwo: return "1–2 hours"
+        case .threeToFour: return "3–4 hours"
+        case .fiveToSix: return "5–6 hours"
+        case .sevenPlus: return "7+ hours"
+        }
+    }
+
+    var dailyHours: Double {
+        switch self {
+        case .underOne: return 0.5
+        case .oneToTwo: return 1.5
+        case .threeToFour: return 3.5
+        case .fiveToSix: return 5.5
+        case .sevenPlus: return 8
+        }
+    }
+}
+
+enum AgeBand: String, Equatable, Sendable, CaseIterable, Identifiable {
+    case eighteenToTwentyFour
+    case twentyFiveToThirtyFour
+    case thirtyFiveToFortyFour
+    case fortyFiveToFiftyFour
+    case fiftyFivePlus
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .eighteenToTwentyFour: return "18–24"
+        case .twentyFiveToThirtyFour: return "25–34"
+        case .thirtyFiveToFortyFour: return "35–44"
+        case .fortyFiveToFiftyFour: return "45–54"
+        case .fiftyFivePlus: return "55+"
+        }
+    }
+
+    var midpointAge: Double {
+        switch self {
+        case .eighteenToTwentyFour: return 21
+        case .twentyFiveToThirtyFour: return 30
+        case .thirtyFiveToFortyFour: return 40
+        case .fortyFiveToFiftyFour: return 50
+        case .fiftyFivePlus: return 60
+        }
+    }
+}
+
+enum DetourBlocker: String, Equatable, Sendable, CaseIterable, Identifiable {
+    case groupChat
+    case tooTired
+    case unknown
+    case phone
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .groupChat: return "The group chat never decides"
+        case .tooTired: return "I'm too tired to plan"
+        case .unknown: return "I don't know what's out there"
+        case .phone: return "I just end up on my phone"
+        }
+    }
 }
 
 struct OnboardingDraft: Equatable, Sendable {
@@ -38,12 +127,15 @@ struct OnboardingDraft: Equatable, Sendable {
     var radiusM: Int
     var stepFree: Bool
     var handle: String
-    var weeklyHours: Int?
+    var firstName: String
+    var blocker: DetourBlocker?
+    var scrollBand: ScrollBand?
+    var ageBand: AgeBand?
     var adultAffirmed: Bool
     var persona: Persona
 
-    static let weeklyHourChoices = [1, 2, 4, 6]
-    static let fallbackWeeklyHours = 2
+    static let fallbackScrollBand = ScrollBand.threeToFour
+    static let fallbackAgeBand = AgeBand.twentyFiveToThirtyFour
 
     static let disclosedDefaults = OnboardingDraft(
         route: .guided,
@@ -53,7 +145,10 @@ struct OnboardingDraft: Equatable, Sendable {
         radiusM: Profile.defaults.radiusM,
         stepFree: Profile.defaults.stepFree,
         handle: "",
-        weeklyHours: nil,
+        firstName: "",
+        blocker: nil,
+        scrollBand: nil,
+        ageBand: nil,
         adultAffirmed: false,
         persona: .alex
     )
@@ -77,7 +172,10 @@ struct OnboardingDraft: Equatable, Sendable {
             radiusM: profile.radiusM,
             stepFree: profile.stepFree,
             handle: profile.handle,
-            weeklyHours: nil,
+            firstName: "",
+            blocker: nil,
+            scrollBand: nil,
+            ageBand: nil,
             adultAffirmed: true,
             persona: .alex
         )
@@ -105,11 +203,12 @@ struct OnboardingDraft: Equatable, Sendable {
         interests = pick(Profile.interestChoices)
     }
 
-    func resolvedWeeklyHours() -> Int {
-        if let weeklyHours, Self.weeklyHourChoices.contains(weeklyHours) {
-            return weeklyHours
-        }
-        return Self.fallbackWeeklyHours
+    func resolvedScrollBand() -> ScrollBand {
+        scrollBand ?? Self.fallbackScrollBand
+    }
+
+    func resolvedAgeBand() -> AgeBand {
+        ageBand ?? Self.fallbackAgeBand
     }
 
     func makeProfile(handle fallbackHandle: String, origin: String = Profile.portableOrigin) -> Profile {
@@ -130,6 +229,9 @@ struct OnboardingDraft: Equatable, Sendable {
 }
 
 enum StoryLogic {
+    static let lifeHorizon = 80.0
+    static let firstNameLimit = 24
+
     static let cravingLabels: [String: String] = [
         "outdoors": "Fresh air",
         "social": "Time with friends",
@@ -141,11 +243,15 @@ enum StoryLogic {
 
     static func canAdvance(from page: StoryPage, draft: OnboardingDraft) -> Bool {
         switch page {
-        case .time:
-            return draft.weeklyHours.map(OnboardingDraft.weeklyHourChoices.contains) ?? false
+        case .scroll:
+            return draft.scrollBand != nil
+        case .age:
+            return draft.ageBand != nil
+        case .blocker:
+            return draft.blocker != nil
         case .cravings:
             return draft.canContinueInterests
-        case .welcome, .problem, .promise, .payoff, .launch:
+        case .welcome, .name, .payoff, .promise, .reflection, .length, .launch:
             return true
         }
     }
@@ -193,17 +299,103 @@ enum StoryLogic {
         return origin.progress
     }
 
-    static func payoffHours(weeklyHours: Int?) -> Int {
-        let weekly = weeklyHours.flatMap { OnboardingDraft.weeklyHourChoices.contains($0) ? $0 : nil }
-            ?? OnboardingDraft.fallbackWeeklyHours
-        return weekly * 52
+    static func hoursPerYear(scroll: ScrollBand?) -> Int {
+        let daily = (scroll ?? OnboardingDraft.fallbackScrollBand).dailyHours
+        return Int((daily * 365).rounded())
     }
 
-    static func payoffDaysLine(weeklyHours: Int?) -> String {
-        let hours = payoffHours(weeklyHours: weeklyHours)
-        let days = hours / 24
-        let phrase = hours % 24 == 0 ? "\(days) full days" : "Over \(days) full days"
-        return "\(phrase) of adventures, laughs and firsts. Let's start with one."
+    static func daysPerYear(scroll: ScrollBand?) -> Int {
+        let hours = Double(hoursPerYear(scroll: scroll))
+        return max(1, Int((hours / 24).rounded()))
+    }
+
+    static func yearsLeft(age: AgeBand?) -> Double {
+        max(lifeHorizon - (age ?? OnboardingDraft.fallbackAgeBand).midpointAge, 1)
+    }
+
+    static func yearsOfLife(scroll: ScrollBand?, age: AgeBand?) -> Double {
+        let daily = (scroll ?? OnboardingDraft.fallbackScrollBand).dailyHours
+        return yearsLeft(age: age) * daily / 24
+    }
+
+    /// Years always keep one decimal, including values under a year.
+    static func lifeAmount(scroll: ScrollBand?, age: AgeBand?) -> (value: Double, unit: String) {
+        let years = yearsOfLife(scroll: scroll, age: age)
+        let rounded = (years * 10).rounded() / 10
+        let unit = rounded == 1 ? "year in your life" : "years in your life"
+        return (rounded, unit)
+    }
+
+    static func formattedHours(_ hours: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = Locale(identifier: "en_US")
+        return formatter.string(from: NSNumber(value: hours)) ?? "\(hours)"
+    }
+
+    static func formattedYears(_ years: Double) -> String {
+        String(format: "%.1f", years)
+    }
+
+    static func sanitizedFirstName(_ raw: String) -> String {
+        let collapsed = raw
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard collapsed.count > firstNameLimit else { return collapsed }
+        let end = collapsed.index(collapsed.startIndex, offsetBy: firstNameLimit)
+        return String(collapsed[..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func clippedFirstNameInput(_ raw: String) -> String {
+        let stripped = raw.replacingOccurrences(of: "[\\n\\r\\t]", with: "", options: .regularExpression)
+        guard stripped.count > firstNameLimit else { return stripped }
+        let end = stripped.index(stripped.startIndex, offsetBy: firstNameLimit)
+        return String(stripped[..<end])
+    }
+
+    static func displayFirstName(_ raw: String) -> String? {
+        let name = sanitizedFirstName(raw)
+        return name.isEmpty ? nil : name
+    }
+
+    static func welcomeBackHeadline(firstName: String) -> String {
+        if let name = displayFirstName(firstName) {
+            return "Welcome back, \(name)."
+        }
+        return "Welcome back."
+    }
+
+    static func reflectionLine(blocker: DetourBlocker?, firstName: String) -> String {
+        let body: String
+        switch blocker {
+        case .groupChat:
+            body = "Then don't wait for the group chat. Start solo. Bring friends when they're ready."
+        case .tooTired:
+            body = "Then don't plan. We'll pick something. You just go."
+        case .unknown:
+            body = "You don't have to know. We'll bring the ideas to you."
+        case .phone:
+            body = "Then let's give your phone a better job. Open it, pick a detour, put it away."
+        case nil:
+            body = "We'll pick something. You just go."
+        }
+        guard let name = displayFirstName(firstName) else { return body }
+        let rest = body.prefix(1).lowercased() + body.dropFirst()
+        return "\(name), \(rest)"
+    }
+
+    static func sampleHeadline(firstName: String, isReplay: Bool) -> String {
+        let name = displayFirstName(firstName)
+        if isReplay {
+            if let name { return "\(name), here's one that fits." }
+            return "Here's one that fits."
+        }
+        if let name { return "\(name), here's one for you." }
+        return "Here's one for you."
+    }
+
+    static func sampleDetour(for draft: OnboardingDraft) -> SampleDetour {
+        SampleDetours.match(interests: draft.uniqueInterests, minutes: draft.minutes)
     }
 
     static func durationPhrase(minutes: Int) -> String {
@@ -213,6 +405,10 @@ enum StoryLogic {
         case 120: return "2\u{00A0}hours"
         default: return "1\u{00A0}hour"
         }
+    }
+
+    static func minutesLabel(_ minutes: Int) -> String {
+        minutes == 1 ? "1 minute" : "\(minutes) minutes"
     }
 
     static func mirrorLine(interests: [String], minutes: Int) -> String {
@@ -235,8 +431,10 @@ enum StoryLogic {
         Array(choices.shuffled().prefix(3))
     }
 
-    static func isRendered(page: StoryPage, progress: Double) -> Bool {
-        abs(page.progress - progress) < 1.5
+    static func isRendered(page: StoryPage, progress: Double, destination: Double? = nil) -> Bool {
+        if abs(page.progress - progress) < 1.6 { return true }
+        if let destination, abs(page.progress - destination) < 1.6 { return true }
+        return false
     }
 }
 
@@ -255,6 +453,34 @@ struct OnboardingCompletionStore {
 
     func markCompleted() {
         defaults.set(true, forKey: Self.key)
+    }
+
+    func clear() {
+        defaults.removeObject(forKey: Self.key)
+    }
+}
+
+/// First name stays on this phone. It is never written into the profile payload.
+struct FirstNameStore {
+    static let key = "detour.onboarding.firstName.v1"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    var firstName: String {
+        StoryLogic.sanitizedFirstName(defaults.string(forKey: Self.key) ?? "")
+    }
+
+    func save(_ raw: String) {
+        let name = StoryLogic.sanitizedFirstName(raw)
+        if name.isEmpty {
+            defaults.removeObject(forKey: Self.key)
+        } else {
+            defaults.set(name, forKey: Self.key)
+        }
     }
 
     func clear() {

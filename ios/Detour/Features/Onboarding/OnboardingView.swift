@@ -19,9 +19,10 @@ struct WelcomeFlowView: View {
             case .story:
                 if app.hasCompletedOnboarding && !seeingIntro {
                     StoryReturningView(
+                        firstName: app.savedFirstName,
                         onTakeDetour: { stage = .login },
                         onSeeIntro: {
-                            app.onboardingDraft = .fresh(route: .guided)
+                            app.prepareIntroReplay()
                             storyProgress = 0
                             seeingIntro = true
                         }
@@ -33,6 +34,7 @@ struct WelcomeFlowView: View {
                         isReplay: false,
                         isSaving: false,
                         onFinished: {
+                            app.rememberFirstName()
                             storyProgress = StoryPage.launch.progress
                             stage = .login
                         },
@@ -222,7 +224,10 @@ struct ReplayOnboardingView: View {
                     progress: $replayProgress,
                     isReplay: true,
                     isSaving: saving,
-                    onFinished: { Task { await save() } },
+                    onFinished: {
+                        app.rememberFirstName()
+                        Task { await save() }
+                    },
                     onCancelReplay: { app.cancelReplay() }
                 )
             }

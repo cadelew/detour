@@ -20,6 +20,9 @@ final class OnboardingFlowUITests: XCTestCase {
         let skip = app.buttons["story-skip"]
         XCTAssertTrue(skip.waitForExistence(timeout: 6))
         skip.tap()
+        let sample = app.descendants(matching: .any)["sample-quest-preview"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Here's one for you."].waitForExistence(timeout: 4))
         let takeDetour = app.buttons["welcome-guided"]
         XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
         takeDetour.tap()
@@ -30,16 +33,21 @@ final class OnboardingFlowUITests: XCTestCase {
     func testBackKeepsAnswers() throws {
         let app = launchApp()
         tapNext(app)
+        XCTAssertTrue(app.textFields["story-first-name"].waitForExistence(timeout: 4))
         tapNext(app)
+        let scroll = app.buttons["story-scroll-threeToFour"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 4))
+        scroll.tap()
         tapNext(app)
-        let hours = app.buttons["story-hours-4"]
-        XCTAssertTrue(hours.waitForExistence(timeout: 4))
-        hours.tap()
+        let age = app.buttons["story-age-twentyFiveToThirtyFour"]
+        XCTAssertTrue(age.waitForExistence(timeout: 4))
+        age.tap()
         tapNext(app)
-        XCTAssertTrue(app.staticTexts["208"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["1,278"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["7.3"].waitForExistence(timeout: 4))
         app.buttons["story-back"].tap()
-        XCTAssertTrue(app.buttons["story-hours-4"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["story-hours-4"].isSelected)
+        XCTAssertTrue(app.buttons["story-age-twentyFiveToThirtyFour"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["story-age-twentyFiveToThirtyFour"].isSelected)
     }
 
     func testReturningLaunchGoesToShortScreen() throws {
@@ -67,15 +75,7 @@ final class OnboardingFlowUITests: XCTestCase {
         replayGuided.tap()
         XCTAssertTrue(app.buttons["replay-cancel"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["story-skip"].exists)
-        tapNext(app)
-        tapNext(app)
-        tapNext(app)
-        let hours = app.buttons["story-hours-2"]
-        XCTAssertTrue(hours.waitForExistence(timeout: 4))
-        hours.tap()
-        tapNext(app)
-        tapNext(app)
-        tapNext(app)
+        advanceReplayToLaunch(app)
         let save = app.buttons["story-save"]
         XCTAssertTrue(save.waitForExistence(timeout: 6))
         save.tap()
@@ -89,7 +89,8 @@ final class OnboardingFlowUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 6))
         back.tap()
         XCTAssertTrue(app.buttons["welcome-guided"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Your first detour is waiting."].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Here's one for you."].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.descendants(matching: .any)["sample-quest-preview"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["story-next"].exists)
     }
 
@@ -126,14 +127,24 @@ final class OnboardingFlowUITests: XCTestCase {
 
     private func completeStory(_ app: XCUIApplication) {
         tapNext(app)
+        XCTAssertTrue(app.textFields["story-first-name"].waitForExistence(timeout: 4))
+        tapNext(app)
+        let scroll = app.buttons["story-scroll-oneToTwo"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 4))
+        scroll.tap()
+        tapNext(app)
+        let age = app.buttons["story-age-twentyFiveToThirtyFour"]
+        XCTAssertTrue(age.waitForExistence(timeout: 4))
+        age.tap()
+        tapNext(app)
+        XCTAssertTrue(app.staticTexts["548"].waitForExistence(timeout: 4))
         tapNext(app)
         tapNext(app)
-        let hours = app.buttons["story-hours-2"]
-        XCTAssertTrue(hours.waitForExistence(timeout: 4))
-        hours.tap()
+        let blocker = app.buttons["story-blocker-tooTired"]
+        XCTAssertTrue(blocker.waitForExistence(timeout: 4))
+        blocker.tap()
         tapNext(app)
-        let minutes = app.buttons["story-minutes-60"]
-        XCTAssertTrue(minutes.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Then don't plan. We'll pick something. You just go."].waitForExistence(timeout: 4))
         tapNext(app)
         let surprise = app.buttons["story-surprise"]
         XCTAssertTrue(surprise.waitForExistence(timeout: 4))
@@ -145,10 +156,36 @@ final class OnboardingFlowUITests: XCTestCase {
         XCTAssertTrue(next.waitForExistence(timeout: 4))
         XCTAssertTrue(next.isEnabled)
         next.tap()
+        let minutes = app.buttons["story-minutes-60"]
+        XCTAssertTrue(minutes.waitForExistence(timeout: 4))
+        tapNext(app)
+        XCTAssertTrue(app.descendants(matching: .any)["sample-quest-preview"].waitForExistence(timeout: 6))
         let takeDetour = app.buttons["welcome-guided"]
         XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
         XCTAssertEqual(takeDetour.label, "Take a detour")
         takeDetour.tap()
+    }
+
+    private func advanceReplayToLaunch(_ app: XCUIApplication) {
+        tapNext(app)
+        tapNext(app)
+        let scroll = app.buttons["story-scroll-oneToTwo"]
+        XCTAssertTrue(scroll.waitForExistence(timeout: 4))
+        scroll.tap()
+        tapNext(app)
+        let age = app.buttons["story-age-twentyFiveToThirtyFour"]
+        XCTAssertTrue(age.waitForExistence(timeout: 4))
+        age.tap()
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
+        let blocker = app.buttons["story-blocker-phone"]
+        XCTAssertTrue(blocker.waitForExistence(timeout: 4))
+        blocker.tap()
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
+        tapNext(app)
     }
 
     private func tapNext(_ app: XCUIApplication) {

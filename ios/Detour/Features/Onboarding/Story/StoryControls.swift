@@ -32,6 +32,8 @@ struct StoryChoiceButton: View {
             HStack(spacing: 8) {
                 Text(title)
                     .font(Theme.body(.headline))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if selected {
                     Image(systemName: "checkmark")
@@ -73,7 +75,7 @@ struct StoryTopBar: View {
 
     private var ink: Color {
         if onPhoto { return Theme.canvas }
-        return page == .payoff || page == .cravings ? Theme.canvas : Theme.forest
+        return page.usesDarkChrome ? Theme.canvas : Theme.forest
     }
 
     var body: some View {
@@ -110,6 +112,7 @@ struct StoryTopBar: View {
             }
         }
         .padding(.horizontal, Theme.margin)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -119,17 +122,17 @@ struct StoryProgressCapsules: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            ForEach(0..<7, id: \.self) { index in
+            ForEach(0..<StoryPage.count, id: \.self) { index in
                 let fill = min(max(progress - Double(index) + 1, 0), 1)
                 let current = abs(progress - Double(index)) < 0.5
                 Capsule()
                     .fill(ink.opacity(0.22 + 0.78 * fill))
-                    .frame(width: current ? 18 : 8, height: 8)
+                    .frame(width: current ? 16 : 6, height: 8)
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("story-progress")
-        .accessibilityLabel("Step \(StoryLogic.page(for: progress).rawValue + 1) of 7")
+        .accessibilityLabel("Step \(StoryLogic.page(for: progress).rawValue + 1) of \(StoryPage.count)")
     }
 }
 

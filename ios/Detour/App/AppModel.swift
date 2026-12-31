@@ -15,6 +15,7 @@ final class AppModel {
     let api: APIClient
     let calendarAvailability: CalendarAvailability
     private let completionStore: OnboardingCompletionStore
+    private let firstNameStore: FirstNameStore
 
     private(set) var userId: String = ""
     private(set) var profile: Profile = .defaults
@@ -32,6 +33,7 @@ final class AppModel {
     private(set) var replayRoute: OnboardingRoute?
     var pendingHandleEdit = false
     private(set) var hasCompletedOnboarding = false
+    private(set) var savedFirstName = ""
 
     var isSignedIn: Bool { phase == .ready || phase == .onboarding }
     var needsOnboarding: Bool { phase == .onboarding }
@@ -45,11 +47,15 @@ final class AppModel {
         self.api = api
         self.calendarAvailability = calendarAvailability ?? CalendarAvailability()
         self.completionStore = OnboardingCompletionStore(defaults: defaults)
+        self.firstNameStore = FirstNameStore(defaults: defaults)
         self.hasCompletedOnboarding = completionStore.isCompleted
+        self.savedFirstName = firstNameStore.firstName
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-DetourResetOnboarding") {
             completionStore.clear()
+            firstNameStore.clear()
             hasCompletedOnboarding = false
+            savedFirstName = ""
         }
         #endif
         api.setUnauthorizedHandler { [weak self] in
@@ -142,6 +148,7 @@ final class AppModel {
         }
         do {
             try await saveProfile(payload)
+            persistFirstName()
             replayRoute = nil
         } catch {
             if let apiError = error as? APIError, apiError.code == "handle_taken" {
@@ -154,6 +161,7 @@ final class AppModel {
     func beginReplay(_ route: OnboardingRoute) {
         onboardingDraft = OnboardingDraft.from(profile: profile, route: route)
         onboardingDraft.persona = persona ?? .alex
+        onboardingDraft.firstName = savedFirstName
         replayRoute = route
         pendingHandleEdit = false
         lastError = nil
@@ -163,7 +171,19 @@ final class AppModel {
         replayRoute = nil
         pendingHandleEdit = false
         onboardingDraft = OnboardingDraft.from(profile: profile, route: .guided)
+        onboardingDraft.firstName = savedFirstName
         lastError = nil
+    }
+
+    /// Starts a signed-out intro replay, keeping any first name already saved on this phone.
+    func prepareIntroReplay() {
+        onboardingDraft = .fresh(route: .guided)
+        onboardingDraft.firstName = savedFirstName
+    }
+
+    /// Writes the first name as soon as the story ends, including a returning sign-in that skips profile save.
+    func rememberFirstName() {
+        persistFirstName()
     }
 
     func invalidate() {
@@ -212,7 +232,9 @@ final class AppModel {
         }
         clearLocalSession(keepError: false)
         completionStore.clear()
+        firstNameStore.clear()
         hasCompletedOnboarding = false
+        savedFirstName = ""
         phase = .signedOut
     }
 
@@ -292,6 +314,12 @@ final class AppModel {
         if !keepError {
             lastError = nil
         }
+    }
+
+    private func persistFirstName() {
+        firstNameStore.save(onboardingDraft.firstName)
+        savedFirstName = firstNameStore.firstName
+        onboardingDraft.firstName = savedFirstName
     }
 
     private func markOnboardingCompleted() {
