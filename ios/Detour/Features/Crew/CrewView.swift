@@ -17,6 +17,10 @@ struct CrewView: View {
                     CrewHubView(crewId: id) {
                         path.removeAll()
                     }
+                case .den(let id):
+                    DenView(crewId: id) {
+                        path.removeAll()
+                    }
                 case .plan(let crewId, let planId):
                     CrewPlanDetailView(crewId: crewId, planId: planId)
                 case .availability(let crewId):

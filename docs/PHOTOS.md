@@ -75,7 +75,7 @@ Until a provider contract is reviewed, ship category covers only.
 5. Cap the on-device decoded/image cache (count and bytes). Evict on memory warning, sign-out, and account switch.
 6. Deletion is mandatory: memory delete, photo remove, and account delete enqueue object + thumbnail removal. Retry until gone. Do not keep venue-style copies of journal photos.
 
-Do not upload journal photos in the local persona build. Do not use journal photos as Explore or quest art.
+Do not upload journal photos in the local persona build, except when the user hangs one in a crew den (section 4). Do not use journal photos as Explore or quest art.
 
 ## What not to do
 
@@ -83,3 +83,12 @@ Do not upload journal photos in the local persona build. Do not use journal phot
 - Do not treat bundled covers as user memories.
 - Do not add a cloud bucket, CDN, or signed-URL path in this slice.
 - Do not store originals with GPS or camera metadata.
+
+### 4. Den photos
+
+A den photo is a copy the user explicitly shares with one crew, with a caption, from a finished quest. The private journal photo is untouched.
+
+- The app re-encodes and strips metadata before upload; the server strips it again and accepts JPEG only.
+- Only current crew members can read it, including people who join later. Outsiders get 404.
+- The author or crew host can take it down. Leaving, blocking, or deleting the account removes that person's den photos.
+- **Local build only:** bytes live in the `den_photos` table so deletion is atomic with membership. Before real users, move them to a private bucket with short-lived signed URLs and retried object deletion, as in section 3, and add moderation for reports.

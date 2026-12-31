@@ -27,10 +27,17 @@ enum DetourTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// Lets a full-screen page, like the den, put the app's tab bar away while it is open.
+struct HidesDetourTabBar: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
     @State private var tab: DetourTab = .home
     @State private var showSettings = false
+    @State private var hidesTabBar = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -52,8 +59,9 @@ struct MainTabView: View {
         }
         .tint(Theme.forest)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            DetourTabBar(selection: $tab)
+            if !hidesTabBar { DetourTabBar(selection: $tab) }
         }
+        .onPreferenceChange(HidesDetourTabBar.self) { hidesTabBar = $0 }
         .environment(app.calendarAvailability)
         .sheet(isPresented: $showSettings) {
             SettingsSheet()

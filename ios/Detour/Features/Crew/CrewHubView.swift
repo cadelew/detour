@@ -92,6 +92,7 @@ struct CrewHubView: View {
                 CrewBanner(text: actionMessage)
             }
             header(crew)
+            DenDoorwayCard(crewId: crewId)
             membersSection(crew)
             pollsSection(crew)
             plansSection(crew)

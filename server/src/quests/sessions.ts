@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Database, SQL } from "../db.js";
 import { ApiError, resolveCatalogMode, type CatalogMode, type Profile } from "../core.js";
 import { loadProfile } from "../accounts.js";
+import { unlockedRooms } from "../crews/den.js";
 import { loadCandidateById, loadCandidates, loadRecentTemplateIds } from "./catalog.js";
 import { findRankedQuest, rankQuests, type Quest } from "./rank.js";
 import { asJson, asString } from "./rows.js";
@@ -95,7 +96,8 @@ export async function rankedEligible(
   now: Date,
   catalogMode?: CatalogMode,
 ): Promise<Quest[]> {
-  const candidates = await loadCandidates(sql, profile, catalogMode);
+  const rooms = await unlockedRooms(sql, userId);
+  const candidates = await loadCandidates(sql, profile, catalogMode, rooms);
   const recentTemplateIds = await loadRecentTemplateIds(sql, userId, now);
   return rankQuests({ profile, now, candidates, recentTemplateIds, catalogMode });
 }

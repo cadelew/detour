@@ -1,0 +1,82 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-31T07:13:06Z"
+ },
+ "title": "Detour shared den",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Den (press Play)",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Proof.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Photo proof",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Canon.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Friend votes canon",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Unlocked.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Room unlocked",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Kitchen.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Den with kitchen",
+   "is_interactive": true,
+   "radius": 36
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Proof.dc.html",
+  "Canon.dc.html",
+  "Unlocked.dc.html",
+  "Kitchen.dc.html"
+ ],
+ "notes": {
+  "t": {
+   "x": 0,
+   "y": -260,
+   "text": "Do the quest, prove it, make it canon",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "s": {
+   "x": 0,
+   "y": 920,
+   "w": 390,
+   "text": "Play the first screen to click through the whole loop. Names, lore and energy numbers are samples. Photos are Detour's own cover images."
+  }
+ },
+ "designSystems": []
+}

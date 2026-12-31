@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Den</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800;900&family=Nunito:wght@600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#4b2e83}a:hover{color:#1d1433}
+button:focus-visible,textarea:focus-visible,label:focus-within{outline:3px solid #8fd3ff;outline-offset:2px}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="position:relative;width:390px;height:844px;box-sizing:border-box;overflow:hidden;background:#8fd3ff;color:#1d1433;font:700 16px/1.35 Nunito,sans-serif">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="alex" viewBox="0 0 120 130"><g stroke="#1d1433" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M38 112v12M80 112v12" fill="none"/><path d="M30 42 18 14l26 14M84 30l22-18-6 30" fill="#ff8a66"/><path d="M60 24c30 0 46 22 46 52 0 28-16 40-46 40S14 104 14 76c0-30 16-52 46-52Z" fill="#ffc93c"/><path d="M22 88c10 18 26 24 42 24s30-6 38-20c-4 18-18 24-42 24-22 0-34-8-38-28Z" fill="#f0a52a" stroke="none"/><circle cx="43" cy="62" r="13" fill="#fff"/><circle cx="77" cy="60" r="17" fill="#fff"/><path d="M42 88c10 10 26 10 36 0Z" fill="#7a2a4a"/><path d="M52 90v8h9v-7" fill="#fff" stroke-width="3"/></g><circle cx="46" cy="64" r="6" fill="#1d1433"/><circle cx="74" cy="62" r="8" fill="#1d1433"/></symbol>
+<symbol id="sam" viewBox="0 0 140 120"><g stroke="#1d1433" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M44 102v12M96 102v12" fill="none"/><path d="M70 26C68 14 74 8 82 4M82 4c12-2 16 6 10 12-6 2-10-4-10-12Z" fill="#d9f45d"/><path d="M18 74c-2-30 24-48 54-48s54 20 52 50c0 22-22 30-54 30S18 96 18 74Z" fill="#ff8a66"/><path d="M20 72 6 58M122 74l14-16" fill="none"/><circle cx="70" cy="60" r="21" fill="#fff"/><path d="M50 90c6-5 10 5 16 0s10 5 16 0 8 4 10 0" fill="none"/></g><circle cx="73" cy="62" r="10" fill="#1d1433"/><circle cx="77" cy="58" r="3" fill="#fff"/><circle cx="36" cy="78" r="6" fill="#e8583a"/><circle cx="106" cy="78" r="6" fill="#e8583a"/></symbol>
+<symbol id="jo" viewBox="0 0 90 160"><g stroke="#1d1433" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M32 144v12M58 144v12M30 28 20 8M58 26l12-18" fill="none"/><circle cx="19" cy="8" r="5" fill="#d9f45d"/><circle cx="71" cy="8" r="5" fill="#d9f45d"/><path d="M45 22c22 0 28 16 27 38-1 16 6 26 5 50-1 26-12 36-32 36S14 136 13 110c-1-22 6-34 5-50-1-22 5-38 27-38Z" fill="#8fd3ff"/><path d="M18 96h54M14 114h62" stroke="#4aa3dc" fill="none"/><path d="M26 50h16M50 50h16" fill="none"/><path d="M28 54a7 8 0 0 0 14 0ZM51 54a7 8 0 0 0 14 0Z" fill="#fff" stroke-width="4"/><path d="M36 76c6 5 14 5 20-2" fill="none"/></g><circle cx="36" cy="57" r="3.5" fill="#1d1433"/><circle cx="59" cy="57" r="3.5" fill="#1d1433"/></symbol>
+</defs></svg>
+<sc-if value="{{isDen}}" hint-placeholder-val="{{true}}">
+<div style="position:relative;height:456px;border-bottom:4px solid #1d1433">
+<svg width="390" height="456" viewBox="0 0 390 456" style="position:absolute;inset:0" aria-hidden="true"><path d="M0 0h390v360H0Z" fill="#4b2e83"/><path d="M40 0c10 60-10 120 0 180s-10 120 0 180M120 0c10 60-10 120 0 180s-10 120 0 180M200 0c10 60-10 120 0 180s-10 120 0 180M280 0c10 60-10 120 0 180s-10 120 0 180M360 0c10 60-10 120 0 180s-10 120 0 180" fill="none" stroke="#5b3b9a" stroke-width="22"/><path d="M0 346h390v110H0Z" fill="#e8743b"/><path d="M0 346h390M0 384h390M0 424h390M70 346v38M210 346v38M330 346v38M130 384v40M280 384v40M50 424v32M200 424v32" stroke="#b94f22" stroke-width="4" fill="none"/><path d="M0 338h390v12H0Z" fill="#ffc93c" stroke="#1d1433" stroke-width="4"/>
+<g stroke="#1d1433" stroke-width="5" stroke-linejoin="round"><path d="M22 372c-14-46 12-62 28-54 4-34 176-36 184 0 18-8 42 10 26 54Z" fill="#2f8f6b"/><path d="M48 334h188v40H48Z" fill="#3fae83"/><path d="M142 334v40" /><path d="M14 332c22-10 34 4 34 20v36H22c-14-14-18-42-8-56ZM270 332c-22-10-34 4-34 20v36h26c14-14 18-42 8-56Z" fill="#3fae83"/></g>
+<ellipse cx="180" cy="430" rx="164" ry="22" fill="#d9f45d" stroke="#1d1433" stroke-width="5"/><ellipse cx="180" cy="430" rx="118" ry="12" fill="none" stroke="#7fae2b" stroke-width="4" stroke-dasharray="14 10"/></svg>
+<div style="position:absolute;left:16px;right:16px;top:18px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1 style="margin:0;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:900;font-size:32px;line-height:1.05;color:#fff">Porch Goblins</h1><span style="font-size:16px;color:#fff;white-space:nowrap">{{energy}} / 100</span></div>
+<div role="progressbar" aria-label="Den energy" aria-valuenow="{{energy}}" aria-valuemin="0" aria-valuemax="100" style="height:24px;box-sizing:border-box;border:3px solid #1d1433;border-radius:14px;background:#2c1a55;overflow:hidden"><div style="width:{{energy}}%;height:100%;background:#d9f45d;border-right:3px solid #1d1433;box-sizing:border-box;transition:width .5s"></div></div>
+<p style="margin:0;font-size:15px;color:#fff">{{goal}}</p>
+</div>
+<sc-for list="{{wall}}" as="p" hint-placeholder-count="4">
+<button onClick="{{p.open}}" aria-label="{{p.label}}" style="position:absolute;left:{{p.x}}px;top:{{p.y}}px;width:76px;height:88px;box-sizing:border-box;padding:4px;display:block;background:{{p.bg}};border:3px solid #1d1433;border-radius:7px;transform:rotate({{p.r}}deg);cursor:pointer"><img src="{{p.src}}" alt="" style="display:block;width:62px;height:58px;object-fit:cover;border-radius:3px"><span style="display:block;font:800 12px/16px Nunito,sans-serif;color:#1d1433">{{p.tag}}</span></button>
+</sc-for>
+<sc-if value="{{locked}}" hint-placeholder-val="{{true}}"><svg width="100" height="184" viewBox="0 0 100 184" style="position:absolute;left:280px;top:166px" aria-hidden="true"><g stroke="#1d1433" stroke-width="5" stroke-linejoin="round"><path d="M6 180V50C6 20 26 5 50 5s44 15 44 45v130Z" fill="#ffc93c"/><path d="M18 180V54c0-22 14-36 32-36s32 14 32 36v126Z" fill="#8a4b2a"/><path d="M4 62 90 88l-5 18L-1 80ZM10 146l84-24 5 17-84 25Z" fill="#d89a5a"/><circle cx="50" cy="114" r="17" fill="#ff8a66"/></g><path d="M44 112v-5a6 6 0 0 1 12 0v5M42 112h16v11H42Z" fill="#1d1433" stroke="#1d1433" stroke-width="2"/></svg></sc-if>
+<sc-if value="{{full}}" hint-placeholder-val="{{false}}"><svg width="100" height="184" viewBox="0 0 100 184" style="position:absolute;left:280px;top:166px" role="img" aria-label="Open kitchen"><g stroke="#1d1433" stroke-width="5" stroke-linejoin="round"><path d="M6 180V50C6 20 26 5 50 5s44 15 44 45v130Z" fill="#d9f45d"/><path d="M18 180V54c0-22 14-36 32-36s32 14 32 36v126Z" fill="#ffe9a8"/><path d="M26 88h28v88H26Z" fill="#8fd3ff"/><path d="M26 118h28M33 98v10M33 128v14" fill="none"/><path d="M56 140h24v36H56Z" fill="#ff8a66"/><path d="M60 140v-12h16v12" fill="#fff"/></g><path d="M64 122c-4-6 4-8 0-14M72 122c-4-6 4-8 0-14" stroke="#1d1433" stroke-width="3" fill="none"/><path d="M36 52h28l-5 14H41Z" fill="#ffc93c" stroke="#1d1433" stroke-width="4"/></svg></sc-if>
+<svg width="62" height="110" style="position:absolute;left:40px;top:318px;animation:bob 2.6s ease-in-out infinite" aria-hidden="true"><use href="#jo"></use></svg><svg width="92" height="100" style="position:absolute;left:122px;top:334px;animation:bob 2.1s ease-in-out infinite" aria-hidden="true"><use href="#alex"></use></svg><svg width="108" height="93" style="position:absolute;left:220px;top:346px;animation:bob 2.9s ease-in-out infinite" aria-hidden="true"><use href="#sam"></use></svg>
+</div>
+<div style="height:308px;box-sizing:border-box;padding:14px 16px;display:flex;flex-direction:column;gap:12px;overflow-y:auto">
+<section style="background:#fff;border:3px solid #1d1433;border-radius:22px;padding:14px;background:#fff">
+<sc-if value="{{todo}}" hint-placeholder-val="{{true}}"><p style="margin:0;font-size:14px">This week, all together</p><h2 style="margin:2px 0 10px;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:21px;line-height:1.1">Let a stranger pick your lunch</h2><button onClick="{{goProof}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;width:100%">We did it</button></sc-if>
+<sc-if value="{{shared}}" hint-placeholder-val="{{false}}"><h2 style="margin:0 0 4px;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:21px;line-height:1.1">Lunch lore is on the wall</h2><p style="margin:0">Sam and Jo decide if it's canon.</p></sc-if>
+<sc-if value="{{kept}}" hint-placeholder-val="{{false}}"><h2 style="margin:0 0 4px;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:21px;line-height:1.1">Saved just for you</h2><p style="margin:0">Your crew can't see the photo.</p><button onClick="{{share}}" style="font-family:Nunito,sans-serif;font-weight:800;font-size:16px;color:#1d1433;background:none;border:0;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:0">Share it after all</button></sc-if>
+</section>
+<section style="background:#fff;border:3px solid #1d1433;border-radius:22px;padding:14px;background:#ffc93c;display:flex;gap:12px;align-items:center">
+<svg width="66" height="57" style="flex:none" aria-hidden="true"><use href="#sam"></use></svg>
+<sc-if value="{{vote}}" hint-placeholder-val="{{true}}"><div style="flex:1;min-width:0"><h2 style="margin:0 0 8px;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;line-height:1.15">Sam says the statue is named Greg</h2><button onClick="{{openGreg}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;background:#fff;min-height:44px;font-size:16px;padding:8px 14px 3px">Is it canon?</button></div></sc-if>
+<sc-if value="{{voted}}" hint-placeholder-val="{{false}}"><div style="flex:1;min-width:0"><h2 style="margin:0;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;line-height:1.15">Greg is canon now</h2><p style="margin:2px 0 0">He still owes us money.</p></div></sc-if>
+</section>
+<sc-if value="{{full}}" hint-placeholder-val="{{false}}"><section style="background:#d9f45d;border:3px solid #1d1433;border-radius:22px;padding:12px 14px"><p style="margin:0;font-size:14px">New from the kitchen</p><h2 style="margin:2px 0 0;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:20px;line-height:1.1">Cook an all-beige dinner</h2></section></sc-if>
+</div>
+<nav aria-label="Main" style="position:absolute;left:0;right:0;bottom:0;height:76px;box-sizing:border-box;background:#fff;border-top:4px solid #1d1433;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;text-align:center;font-size:14px"><span>Home</span><span>Explore</span><span aria-current="page" style="justify-self:center;background:#d9f45d;border:3px solid #1d1433;border-radius:14px;padding:6px 16px;font-weight:800">Den</span><span>Memories</span></nav>
+</sc-if>
+
+<sc-if value="{{isProof}}" hint-placeholder-val="{{false}}">
+<div style="height:844px;box-sizing:border-box;padding:18px 16px 20px;display:flex;flex-direction:column;gap:14px;background:#ff8a66">
+<div style="display:flex;align-items:center;gap:12px"><button onClick="{{goDen}}" aria-label="Back to den" style="width:48px;height:48px;flex:none;border:3px solid #1d1433;border-radius:16px;background:#fff;cursor:pointer;padding:0"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 3 6 11l8 8" fill="none" stroke="#1d1433" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1 style="margin:0;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:900;font-size:29px;line-height:1.05">Pics or it didn't happen</h1></div>
+<div style="position:relative;background:#fff;border:4px solid #1d1433;border-radius:12px;padding:12px 12px 14px;transform:rotate(-1.5deg)"><img src="{{photo}}" alt="Your quest photo" style="display:block;width:100%;height:276px;object-fit:cover;border:3px solid #1d1433;border-radius:6px;box-sizing:border-box"><label for="cap" style="display:block;font-size:14px;margin:10px 0 4px">What happened, in one line</label><textarea id="cap" rows="2" maxlength="70" value="{{caption}}" onChange="{{type}}" style="display:block;width:100%;box-sizing:border-box;resize:none;border:0;border-bottom:3px dashed #1d1433;background:none;padding:2px 0;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:20px;line-height:1.2;color:#1d1433"></textarea></div>
+<div style="display:flex;gap:10px;align-items:stretch"><sc-for list="{{picks}}" as="k" hint-placeholder-count="2"><button onClick="{{k.pick}}" aria-label="{{k.label}}" aria-pressed="{{k.on}}" style="flex:none;width:76px;height:76px;box-sizing:border-box;padding:0;overflow:hidden;border:{{k.bw}}px solid {{k.bc}};border-radius:16px;cursor:pointer"><img src="{{k.src}}" alt="" style="display:block;width:100%;height:100%;object-fit:cover"></button></sc-for><label style="position:relative;flex:1;display:flex;align-items:center;justify-content:center;text-align:center;border:3px dashed #1d1433;border-radius:16px;font-weight:800;cursor:pointer;padding:4px 8px">Use my own photo<input id="own" type="file" accept="image/*" onChange="{{own}}" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label></div>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:4px"><button onClick="{{share}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;min-height:58px;font-size:20px">Hang it in the den, +20 energy</button><button onClick="{{keep}}" style="font-family:Nunito,sans-serif;font-weight:800;font-size:16px;color:#1d1433;background:none;border:0;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;">Keep it private</button><p style="margin:0;text-align:center;font-size:14px">Only your crew sees it. Take it down any time.</p></div>
+</div>
+</sc-if>
+
+<sc-if value="{{isLore}}" hint-placeholder-val="{{false}}">
+<div style="height:844px;box-sizing:border-box;padding:18px 16px 24px;display:flex;flex-direction:column;gap:16px;background:#ffc93c">
+<div style="display:flex;align-items:center;gap:12px"><button onClick="{{goDen}}" aria-label="Back to den" style="width:48px;height:48px;flex:none;border:3px solid #1d1433;border-radius:16px;background:#fff;cursor:pointer;padding:0"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 3 6 11l8 8" fill="none" stroke="#1d1433" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><p style="margin:0;font-size:17px;font-weight:800">{{cur.by}}'s lore</p></div>
+<div style="position:relative;background:#fff;border:4px solid #1d1433;border-radius:12px;padding:12px 12px 16px;transform:rotate(1.5deg)"><img src="{{cur.src}}" alt="{{cur.alt}}" style="display:block;width:100%;height:330px;object-fit:cover;border:3px solid #1d1433;border-radius:6px;box-sizing:border-box"><h1 style="margin:14px 0 0;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:900;font-size:27px;line-height:1.1;overflow-wrap:anywhere">{{cur.cap}}</h1><p style="margin:6px 0 0">Quest: {{cur.quest}}</p>
+<sc-if value="{{cur.canon}}" hint-placeholder-val="{{false}}"><span style="position:absolute;right:-4px;top:24px;transform:rotate(12deg);font-family:Grandstander,'Comic Sans MS',cursive;font-weight:900;font-size:30px;line-height:1;color:#fff;background:#d42a5b;border:4px solid #1d1433;border-radius:14px;padding:12px 14px 6px">CANON</span></sc-if></div>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+<sc-if value="{{canVote}}" hint-placeholder-val="{{false}}"><p style="margin:0;text-align:center">Jo already said canon. You're the last vote.</p><button onClick="{{canonize}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;min-height:62px;font-size:23px">Canon! +10 energy</button><button onClick="{{goDen}}" style="font-family:Nunito,sans-serif;font-weight:800;font-size:16px;color:#1d1433;background:none;border:0;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;">I need to hear the full story first</button></sc-if>
+<sc-if value="{{cur.mine}}" hint-placeholder-val="{{false}}"><p style="margin:0;text-align:center">Waiting for Sam and Jo to vote.</p><button onClick="{{takeDown}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;background:#fff">Take it down</button></sc-if>
+<sc-if value="{{cur.canon}}" hint-placeholder-val="{{false}}"><p style="margin:0;text-align:center">Everyone agreed. This is history now.</p><button onClick="{{goDen}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;">Back to the den</button></sc-if>
+</div></div>
+</sc-if>
+
+<sc-if value="{{isUnlock}}" hint-placeholder-val="{{false}}">
+<div style="position:relative;height:844px;box-sizing:border-box;background:#d9f45d;overflow:hidden">
+<svg width="390" height="844" viewBox="0 0 390 844" style="position:absolute;inset:0" aria-hidden="true"><path d="M195 400 0 180V0h60ZM195 400 150 0h90ZM195 400 330 0h60v180ZM195 400l195-80v160ZM195 400 0 320v160ZM195 400 0 640v204h50ZM195 400l-55 444h110ZM195 400l145 444h50V640Z" fill="#ffc93c"/><path d="M0 590c60-24 130-30 195-30s135 6 195 30v254H0Z" fill="#ff8a66" stroke="#1d1433" stroke-width="5"/></svg>
+<h1 style="position:absolute;left:16px;right:16px;top:44px;margin:0;text-align:center;font-family:Grandstander,'Comic Sans MS',cursive;font-weight:900;font-size:46px;line-height:1">You got a kitchen!</h1>
+<svg width="236" height="434" viewBox="0 0 100 184" style="position:absolute;left:77px;top:158px" role="img" aria-label="The new kitchen, with a fridge and a steaming pot"><g stroke="#1d1433" stroke-width="5" stroke-linejoin="round"><path d="M6 180V50C6 20 26 5 50 5s44 15 44 45v130Z" fill="#d9f45d"/><path d="M18 180V54c0-22 14-36 32-36s32 14 32 36v126Z" fill="#ffe9a8"/><path d="M26 88h28v88H26Z" fill="#8fd3ff"/><path d="M26 118h28M33 98v10M33 128v14" fill="none"/><path d="M56 140h24v36H56Z" fill="#ff8a66"/><path d="M60 140v-12h16v12" fill="#fff"/></g><path d="M64 122c-4-6 4-8 0-14M72 122c-4-6 4-8 0-14" stroke="#1d1433" stroke-width="3" fill="none"/><path d="M36 52h28l-5 14H41Z" fill="#ffc93c" stroke="#1d1433" stroke-width="4"/></svg>
+<svg width="84" height="150" style="position:absolute;left:14px;top:474px;animation:bob 1.3s ease-in-out infinite" aria-hidden="true"><use href="#jo"></use></svg><svg width="122" height="132" style="position:absolute;left:132px;top:528px;animation:bob 1s ease-in-out infinite" aria-hidden="true"><use href="#alex"></use></svg><svg width="130" height="112" style="position:absolute;left:250px;top:512px;animation:bob 1.6s ease-in-out infinite" aria-hidden="true"><use href="#sam"></use></svg>
+<div style="position:absolute;left:16px;right:16px;bottom:24px;display:flex;flex-direction:column;gap:14px;text-align:center"><p style="margin:0;font-size:18px;font-weight:800">Food quests just joined your deck. First up: cook an all-beige dinner.</p><button onClick="{{goDen}}" style="font-family:Grandstander,'Comic Sans MS',cursive;font-weight:800;font-size:18px;color:#1d1433;background:#d9f45d;border:3px solid #1d1433;border-radius:18px;box-shadow:0 4px 0 #1d1433;min-height:50px;padding:10px 18px 4px;cursor:pointer;min-height:58px;font-size:20px">Go look around</button></div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":null,"default":"den"},"$preview":{"width":390,"height":844}}'>
+const IMG = {
+  social: '/_blob/ab92c59efd07027f2cce0ff86f13278f', food: '/_blob/5b49c118804ce0f3bfc64152f3a18685',
+  creative: '/_blob/0d3f9bea193f9ec3e686e6e7037a16dc', culture: '/_blob/b2b74730ad24ef7810494163c605fcab',
+  outdoors: '/_blob/b3ab218978fa43372bd199e851dc7e46', sports: '/_blob/2af266e3225c845dcb89cedc71011c72'
+};
+const LORE = [
+  { id: 'picnic', by: 'Jo', src: IMG.social, alt: 'Five friends laughing at a picnic', quest: 'Plan a picnic in ten minutes', cap: 'Nobody brought plates.', x: 14, y: 128, r: -5 },
+  { id: 'volley', by: 'Sam', src: IMG.sports, alt: 'A volleyball player mid-jump at sunset', quest: 'Challenge strangers to a game', cap: 'We lost, but look at the air time.', x: 100, y: 122, r: 3 },
+  { id: 'walk', by: 'Jo', src: IMG.outdoors, alt: 'Friends hiking above a bay', quest: 'Walk until someone says stop', cap: 'Nobody said stop.', x: 187, y: 130, r: -2 },
+  { id: 'greg', by: 'Sam', src: IMG.culture, alt: 'Two friends looking up at a bronze sculpture', quest: 'Give a statue a backstory', cap: 'This is Greg. He owes us money.', x: 146, y: 220, r: 5 }
+];
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const s = props.start, end = s === 'unlock' || s === 'kitchen';
+    this.state = { screen: s === 'kitchen' ? 'den' : s || 'den', open: 'greg', quest: end ? 'shared' : 'todo', earned: end, greg: end, seen: end, photo: IMG.food, caption: 'She said "trust me." It was a croissant.' };
+  }
+  after(next) {
+    const s = { ...this.state, ...next };
+    const win = s.earned && s.greg && !s.seen;
+    this.setState({ ...next, screen: win ? 'unlock' : 'den', seen: s.seen || win });
+  }
+  renderVals() {
+    const s = this.state, energy = 70 + (s.earned ? 20 : 0) + (s.greg ? 10 : 0), full = energy === 100;
+    const all = LORE.map(l => ({ ...l, canon: l.id !== 'greg' || s.greg }));
+    if (s.quest === 'shared') all.push({ id: 'mine', by: 'Alex', mine: true, canon: false, src: s.photo, alt: 'Your quest photo', quest: 'Let a stranger pick your lunch', cap: s.caption || 'No comment.', x: 52, y: 222, r: -4 });
+    const cur = all.find(l => l.id === s.open) || all[3];
+    return {
+      isDen: s.screen === 'den', isProof: s.screen === 'proof', isLore: s.screen === 'lore', isUnlock: s.screen === 'unlock',
+      energy, full, locked: !full, goal: full ? 'Kitchen open. Next up: the garage.' : (100 - energy) + ' more energy opens the kitchen',
+      todo: s.quest === 'todo', shared: s.quest === 'shared', kept: s.quest === 'kept', vote: !s.greg, voted: s.greg,
+      wall: all.map(l => ({ ...l, tag: l.canon ? 'Canon' : 'New', bg: l.canon ? '#ffffff' : '#d9f45d', label: 'Open lore: ' + l.cap, open: () => this.setState({ screen: 'lore', open: l.id }) })),
+      cur, canVote: !cur.mine && !cur.canon,
+      photo: s.photo, caption: s.caption, type: e => this.setState({ caption: e.target.value }),
+      picks: [['food', 'Cafe photo'], ['creative', 'Street photo']].map(([k, label]) => ({ src: IMG[k], label, on: s.photo === IMG[k], bw: s.photo === IMG[k] ? 6 : 3, bc: s.photo === IMG[k] ? '#4b2e83' : '#1d1433', pick: () => this.setState({ photo: IMG[k] }) })),
+      own: e => { const f = e.target.files && e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => this.setState({ photo: r.result }); r.readAsDataURL(f); },
+      goDen: () => this.setState({ screen: 'den' }), goProof: () => this.setState({ screen: 'proof' }),
+      openGreg: () => this.setState({ screen: 'lore', open: 'greg' }),
+      share: () => this.after({ quest: 'shared', earned: true }), keep: () => this.setState({ quest: 'kept', screen: 'den' }),
+      canonize: () => this.after({ greg: true }), takeDown: () => this.setState({ quest: 'kept', screen: 'den' })
+    };
+  }
+}
+</script>
+</body>
+</html>

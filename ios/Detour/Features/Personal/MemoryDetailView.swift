@@ -57,6 +57,8 @@ struct MemoryDetailView: View {
                         .stroke(Theme.forest.opacity(0.16), lineWidth: 1)
                 )
 
+                HangInDenSection(memory: memory, photo: preview)
+
                 photoSection
             }
             .padding(16)
@@ -84,7 +86,7 @@ struct MemoryDetailView: View {
             Text("Private photo")
                 .font(.system(.title3, design: .serif))
                 .foregroundStyle(Theme.ink)
-            Text("Stored only for this account on this device. Replacing or removing a photo does not change the memory on the server.")
+            Text("Stored only for this account on this device unless you hang it in a den. Replacing or removing it here does not change a photo already in a den.")
                 .font(.footnote)
                 .foregroundStyle(Theme.ink.opacity(0.72))
 

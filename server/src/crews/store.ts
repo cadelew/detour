@@ -270,6 +270,17 @@ export async function purgeMemberContributions(
     [crewId, userId],
   );
   await sql.query(
+    `DELETE FROM den_votes
+     WHERE user_id = $2
+       AND lore_id IN (SELECT id FROM den_lore WHERE crew_id = $1)`,
+    [crewId, userId],
+  );
+  // Photos cascade with their lore, so leaving a crew takes your pictures with you.
+  await sql.query(
+    `DELETE FROM den_lore WHERE crew_id = $1 AND user_id = $2`,
+    [crewId, userId],
+  );
+  await sql.query(
     `DELETE FROM crew_members WHERE crew_id = $1 AND user_id = $2`,
     [crewId, userId],
   );

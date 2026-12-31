@@ -189,7 +189,7 @@ final class CrewLogicTests: XCTestCase {
         XCTAssertEqual(CrewFailure.from(TransportError.offline), .offline)
         XCTAssertEqual(
             CrewFailure.from(APIError(status: 429, code: "rate_limited", message: "Slow down", retryAfter: 12)),
-            .other("Too many invite attempts. Try again in 12 seconds.")
+            .other("Too many tries. Try again in 12 seconds.")
         )
     }
 

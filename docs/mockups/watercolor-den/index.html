@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watercolor den mockup</title>
+<style>
+:root{--ink:#3d2b22;--soft:#6a5344;--paper:#fdf6e8;--page:#f6ecd9;--line:#7a5f4d;--lime:#d9f45d;--sun:#f8dd94}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:600 16px/1.35 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+.phone{position:relative;width:390px;min-height:844px;margin:0 auto;background:var(--page);overflow:hidden}
+.nav{height:96px;padding:58px 16px 0;display:grid;grid-template-columns:44px 1fr 44px;text-align:center;font-weight:700;font-size:17px}
+.nav svg{justify-self:start}
+.scene{position:relative;height:456px;background:url(room.jpg) 0 0/390px 456px;border-bottom:1.5px solid var(--line)}
+.hud{position:absolute;inset:14px 16px auto}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h1{margin:0;font-size:28px;line-height:1.1;font-weight:800}
+.count{font-weight:800;font-size:17px;white-space:nowrap}
+.bar{height:18px;margin:8px 0 6px;border:1.5px solid var(--line);border-radius:10px;background:var(--paper);overflow:hidden}
+.bar i{display:block;height:100%;width:60%;background:var(--lime);border-right:1.5px solid var(--line)}
+.hud p{margin:0;font-size:15px}
+.pic{position:absolute;width:78px;padding:6px 6px 4px;background:var(--paper);border:1.5px solid var(--line);border-radius:4px;box-shadow:1px 3px 5px #5a3d2a40;text-align:center;font-weight:700;font-size:12px;line-height:17px}
+.pic img{display:block;width:100%;height:58px;object-fit:cover;border-radius:2px}
+.pic.new{background:#eef7b8}
+.gob{position:absolute;text-align:center}
+.gob img{position:relative;display:block;margin:0 auto;animation:bob 2.4s ease-in-out infinite alternate}
+.gob::before{content:"";position:absolute;left:8%;right:8%;bottom:17px;height:12px;border-radius:50%;background:#4a321f59;filter:blur(3px)}
+.gob span{position:relative;display:inline-block;margin-top:1px;padding:1px 9px;background:var(--paper);border:1.5px solid var(--line);border-radius:20px;font-weight:700;font-size:12px;line-height:16px}
+@keyframes bob{to{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.gob img{animation:none}}
+.cards{padding:16px;display:grid;gap:14px}
+.card{display:flex;gap:12px;align-items:center;padding:14px;background:var(--paper);border:1.5px solid var(--line);border-radius:18px}
+.card.vote{background:var(--sun)}
+.card b{display:block;font-size:17px;line-height:1.25;font-weight:700}
+.card small{font-size:15px;color:var(--soft)}
+.btn{display:block;width:100%;min-height:46px;margin-top:10px;border:1.5px solid var(--line);border-radius:14px;background:var(--lime);color:var(--ink);font:inherit;font-weight:700;font-size:17px}
+.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+h2{margin:4px 0 0;font-size:22px;font-weight:800}
+.thumb{width:64px;height:64px;object-fit:cover;border:1.5px solid var(--line);border-radius:10px;flex:none}
+</style>
+</head>
+<body>
+<main class="phone">
+<div class="nav"><svg width="14" height="22" viewBox="0 0 14 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Back"><path d="M11 3 3 11l8 8"/></svg><span>The den</span></div>
+<section class="scene">
+  <div class="hud"><div class="row"><h1>Porch Goblins</h1><span class="count">60 / 100</span></div><div class="bar"><i></i></div><p>40 more energy opens the kitchen</p></div>
+  <div class="pic" style="left:24px;top:116px;transform:rotate(-5deg)"><img src="../shared-den/photos/food.jpg" alt="">Canon</div>
+  <div class="pic" style="left:116px;top:108px;transform:rotate(3deg)"><img src="../shared-den/photos/outdoors.jpg" alt="">Canon</div>
+  <div class="pic" style="left:208px;top:117px;transform:rotate(-2deg)"><img src="../shared-den/photos/social.jpg" alt="">Canon</div>
+  <div class="pic new" style="left:164px;top:206px;transform:rotate(4deg)"><img src="../shared-den/photos/creative.jpg" alt="">New</div>
+  <div class="gob" style="left:42px;bottom:8px;width:76px"><img src="noodle.png" alt="" height="122" style="animation-delay:-.6s"><span>jo</span></div>
+  <div class="gob" style="left:134px;bottom:4px;width:98px"><img src="sunny.png" alt="" height="98"><span>alex</span></div>
+  <div class="gob" style="left:244px;bottom:8px;width:104px"><img src="oneeye.png" alt="" height="90" style="animation-delay:-1.3s"><span>sam</span></div>
+</section>
+<section class="cards">
+  <div class="card vote"><img src="oneeye.png" alt="" width="70"><div style="flex:1"><b>sam says: we made a hat out of a chair</b><button class="btn">Is it canon?</button></div></div>
+  <h2>The lore so far</h2>
+  <div class="card"><img class="thumb" src="../shared-den/photos/food.jpg" alt=""><div><b>The all-beige dinner</b><small>alex · Canon</small></div></div>
+  <div class="card"><img class="thumb" src="../shared-den/photos/outdoors.jpg" alt=""><div><b>We got lost on purpose</b><small>jo · Canon</small></div></div>
+</section>
+</main>
+</body>
+</html>

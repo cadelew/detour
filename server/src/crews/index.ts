@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { ApiError, body, type Env } from "../core.js";
 import {
@@ -29,6 +30,14 @@ import {
   INVITE_TTL_MS,
   randomUUID,
 } from "./store.js";
+import {
+  MAX_PHOTO_BASE64,
+  loadDen,
+  loadLorePhoto,
+  removeLore,
+  shareLore,
+  voteCanon,
+} from "./den.js";
 import { coveringCount, displayedFreeCount, suggestSlots } from "./slots.js";
 import { ID_RE, TIME_RE, toIso } from "./time.js";
 
@@ -68,6 +77,11 @@ const RsvpBody = z.strictObject({
 const ReportBody = z.strictObject({
   userId: Id,
   reason: z.string(),
+});
+const ShareLoreBody = z.strictObject({
+  memoryId: Id,
+  caption: z.string().max(500),
+  photo: z.base64().min(1).max(MAX_PHOTO_BASE64),
 });
 const BlockBody = z.strictObject({
   userId: Id,
@@ -421,6 +435,47 @@ crewRoutes.put("/plans/:id/rsvp", async (c) => {
     return loadPlanForViewer(sql, planId, c.var.userId, c.var.now);
   });
   return c.json(plan);
+});
+
+crewRoutes.get("/crews/:id/den", async (c) => {
+  const crewId = requireId(c.req.param("id"));
+  return c.json(await loadDen(c.var.db, crewId, c.var.userId));
+});
+
+crewRoutes.post(
+  "/crews/:id/den/lore",
+  bodyLimit({
+    maxSize: MAX_PHOTO_BASE64 + 4096,
+    onError: () => {
+      throw new ApiError(422, "invalid", "That photo is too large to share");
+    },
+  }),
+  async (c) => {
+    const crewId = requireId(c.req.param("id"));
+    const input = await body(c, ShareLoreBody);
+    return withRateLimit(c, async () =>
+      c.json(
+        await c.var.db.tx((sql) => shareLore(sql, crewId, c.var.userId, input, c.var.now)),
+      ),
+    );
+  },
+);
+
+crewRoutes.put("/lore/:id/vote", async (c) => {
+  const loreId = requireId(c.req.param("id"));
+  await body(c, EmptyBody);
+  return c.json(await c.var.db.tx((sql) => voteCanon(sql, loreId, c.var.userId, c.var.now)));
+});
+
+crewRoutes.delete("/lore/:id", async (c) => {
+  const loreId = requireId(c.req.param("id"));
+  return c.json(await c.var.db.tx((sql) => removeLore(sql, loreId, c.var.userId)));
+});
+
+crewRoutes.get("/lore/:id/photo", async (c) => {
+  const loreId = requireId(c.req.param("id"));
+  c.header("Cache-Control", "no-store");
+  return c.json({ jpeg: await loadLorePhoto(c.var.db, loreId, c.var.userId) });
 });
 
 crewRoutes.post("/reports", async (c) => {

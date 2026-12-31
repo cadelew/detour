@@ -251,7 +251,7 @@ enum CrewFailure: Equatable {
             case "already_member": return .alreadyMember
             case "rate_limited":
                 if let retry = api.retryAfter {
-                    return .other("Too many invite attempts. Try again in \(retry) seconds.")
+                    return .other("Too many tries. Try again in \(retry) seconds.")
                 }
                 return .rateLimited
             case "invalid", "bad_json": return .invalid(api.message)
@@ -295,7 +295,7 @@ enum CrewFailure: Equatable {
         case .alreadyMember:
             return "You're already in this crew."
         case .rateLimited:
-            return "Too many invite attempts. Wait a minute and try again."
+            return "Too many tries. Wait a minute and try again."
         case .invalid(let message), .other(let message):
             return message
         }

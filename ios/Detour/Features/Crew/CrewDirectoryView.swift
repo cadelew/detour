@@ -120,6 +120,7 @@ struct CrewDirectoryView: View {
 
 enum CrewRoute: Hashable {
     case hub(String)
+    case den(String)
     case plan(String, String)
     case availability(String)
     case compose(String)

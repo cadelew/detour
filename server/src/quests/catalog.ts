@@ -77,6 +77,7 @@ export async function loadCandidates(
   sql: SQL,
   profile: Profile,
   catalogMode?: CatalogMode,
+  rooms: string[] = [],
 ): Promise<Candidate[]> {
   const mode = catalogModeFor(profile, catalogMode);
 
@@ -87,9 +88,10 @@ export async function loadCandidates(
          AND i.lng IS NULL
          AND i.visible = true
          AND i.safe = true
+         AND (i.den_room IS NULL OR i.den_room = ANY($2::text[]))
        ORDER BY i.id ASC
        LIMIT $1`,
-      [CANDIDATE_LIMIT],
+      [CANDIDATE_LIMIT, rooms],
     );
     return rows.map(mapCandidate);
   }

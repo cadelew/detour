@@ -66,6 +66,8 @@ struct CompletionView: View {
                 .background(Theme.lime.opacity(0.28))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
+                HangInDenSection(memory: memory, photo: preview)
+
                 photoSection
 
                 NavigationLink(value: PersonalRoute.memory(memory)) {
@@ -105,7 +107,7 @@ struct CompletionView: View {
             Text("Private photo")
                 .font(.system(.title3, design: .serif))
                 .foregroundStyle(Theme.ink)
-            Text("Optional. The photo stays on this device, is stripped of location metadata, and is never uploaded.")
+            Text("Optional. The photo stays on this device unless you hang it in a den. Location metadata is always stripped.")
                 .font(.footnote)
                 .foregroundStyle(Theme.ink.opacity(0.72))
 
