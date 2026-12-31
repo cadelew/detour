@@ -15,13 +15,13 @@ struct CalendarControlsView: View {
             if let next = calendar.nextFree, calendar.isConnected {
                 Text(nextGapCopy(next))
                     .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.68))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let message = calendar.statusMessage, calendar.connectionState != .connected {
                 Text(message)
                     .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.72))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if calendar.connectionState == .denied || calendar.connectionState == .needsFullAccess {
@@ -29,7 +29,7 @@ struct CalendarControlsView: View {
                     openSystemSettings()
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: 44, alignment: .leading)
                 .accessibilityHint("Opens system settings so you can change calendar permission")
             }
@@ -37,12 +37,8 @@ struct CalendarControlsView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.55))
+        .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Theme.ink.opacity(0.08), lineWidth: 1)
-        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calendar-controls")
         .sheet(isPresented: $showExplanation) {
@@ -60,10 +56,10 @@ struct CalendarControlsView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
             Text(subtitle)
                 .font(.caption)
-                .foregroundStyle(Theme.ink.opacity(0.68))
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -81,7 +77,7 @@ struct CalendarControlsView: View {
                 calendar.disconnect()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.forest)
+            .foregroundStyle(Theme.plum)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityHint("Stops using calendar free time. iOS permission stays until you change it in Settings.")
         default:
@@ -89,7 +85,7 @@ struct CalendarControlsView: View {
                 startConnect()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.forest)
+            .foregroundStyle(Theme.plum)
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
             .background(Theme.lime)
@@ -170,27 +166,23 @@ private struct CalendarPermissionExplanationSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(CalendarAvailability.explanationTitle)
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(Theme.forest)
+                    .font(Theme.title(.title2))
+                    .foregroundStyle(Theme.plum)
                     .accessibilityAddTraits(.isHeader)
                 Text(CalendarAvailability.explanationBody)
                     .font(.body)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Continue", action: onContinue)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .buttonFace()
                 Button("Not now", action: onCancel)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 Spacer()
             }
             .padding(16)
-            .background(Theme.canvas.ignoresSafeArea())
+            .background(WallView())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: onCancel)

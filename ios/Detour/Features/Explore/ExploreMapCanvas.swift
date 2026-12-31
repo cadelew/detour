@@ -44,7 +44,8 @@ struct ExploreMapCanvas: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous)
-                .stroke(Theme.forest.opacity(0.12), lineWidth: 1)
+                .strokeBorder(.white, lineWidth: 6)
+                .allowsHitTesting(false)
         )
         .accessibilityLabel("Explore map")
         .accessibilityHint("Tap the map to drop a pin without using GPS")

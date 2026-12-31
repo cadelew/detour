@@ -17,6 +17,12 @@ final class DenSound {
 
     func poke(_ pitch: Double) { light.impactOccurred(); clips.play(DenClip(pitch, pitch * 1.7, 0.16, 0.3)) }
     func whee(_ pitch: Double) { light.impactOccurred(); clips.play(DenClip(pitch, pitch * 2.4, 0.32, 0.22)) }
+    /// A knock on a stuck hatch, about to give. `progress` runs from 0 to 1.
+    func knock(_ progress: Double) {
+        heavy.impactOccurred(intensity: 0.35 + 0.65 * progress)
+        clips.play(DenClip(260 + 260 * progress, 130, 0.09, 0.45, noise: 0.7))
+    }
+
     func pickup() { light.impactOccurred(); clips.play(DenClip(300, 480, 0.08, 0.15)) }
     func land(_ speed: CGFloat) { clips.play(DenClip(130, 55, 0.13, speed > 900 ? 0.45 : 0.2, noise: 0.25)) }
 

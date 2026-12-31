@@ -25,6 +25,10 @@ struct SettingsSheet: View {
                     StatusBanner(kind: .warning, text: cleanup)
                 }
 
+                if app.companion != nil {
+                    CompanionCard()
+                }
+
                 NavigationLink {
                     ProfileEditorView()
                 } label: {
@@ -120,7 +124,7 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: Theme.rhythm) {
             Text("@\(app.profile.handle)")
                 .font(Theme.title(.title2))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
             Text(app.profile.interests.map(\.capitalized).joined(separator: " · "))
                 .font(Theme.body())
                 .foregroundStyle(Theme.ink)
@@ -136,7 +140,7 @@ struct SettingsSheet: View {
         }
         .padding(Theme.margin)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.5))
+        .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -171,19 +175,19 @@ struct SettingsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(Theme.body(.headline))
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                 Text(subtitle)
                     .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.inkSoft)
             }
             Spacer()
             Image(systemName: "chevron.right")
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .accessibilityHidden(true)
         }
         .padding(Theme.margin)
         .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-        .background(Theme.lime.opacity(0.35))
+        .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 
@@ -237,5 +241,38 @@ struct ProfileEditorView: View {
         } catch {
             localError = error.localizedDescription
         }
+    }
+}
+
+/// Your alien, and the one thing you can change about it.
+private struct CompanionCard: View {
+    @Environment(AppModel.self) private var app
+    @State private var name = ""
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: Theme.margin) {
+            PokeableAlien(companion: app.companion, height: 96)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Your alien")
+                    .font(Theme.body(.subheadline).weight(.bold))
+                    .foregroundStyle(Theme.inkSoft)
+                TextField("Alien name", text: $name)
+                    .font(Theme.title(.title3))
+                    .foregroundStyle(Theme.ink)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: Theme.target)
+                    .background(Theme.sky.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .onChange(of: name) { _, newValue in
+                        if newValue.count > Companion.nameLimit { name = String(newValue.prefix(Companion.nameLimit)) }
+                        app.renameCompanion(name)
+                    }
+            }
+        }
+        .padding(.top, 20)
+        .paperCard()
+        .onAppear { name = app.companion?.name ?? "" }
     }
 }

@@ -16,7 +16,10 @@ enum OnboardingRoute: String, Equatable, Sendable, CaseIterable, Identifiable {
 
 enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
     case welcome = 0
+    case landing
+    case alienName
     case name
+    case guide
     case scroll
     case age
     case payoff
@@ -25,6 +28,10 @@ enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
     case reflection
     case cravings
     case length
+    case tinyDetour
+    case found
+    case pace
+    case pledge
     case launch
 
     var id: Int { rawValue }
@@ -35,7 +42,7 @@ enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
 
     static var count: Int { allCases.count }
 
-    /// Payoff and cravings sit on a dark scene; the rest use forest ink on a light wash.
+    /// Payoff and cravings sit on a dark scene; the rest use dark ink on a light wall.
     var usesDarkChrome: Bool {
         self == .payoff || self == .cravings
     }
@@ -133,6 +140,12 @@ struct OnboardingDraft: Equatable, Sendable {
     var ageBand: AgeBand?
     var adultAffirmed: Bool
     var persona: Persona
+    /// Picked before the ship lands, so its lights can hint at who is inside.
+    var companion = Companion.random()
+    var arrived = false
+    var find: TinyFind?
+    var pace: DetourPace?
+    var pledged = false
 
     static let fallbackScrollBand = ScrollBand.threeToFour
     static let fallbackAgeBand = AgeBand.twentyFiveToThirtyFour
@@ -155,6 +168,7 @@ struct OnboardingDraft: Equatable, Sendable {
 
     static func fresh(route: OnboardingRoute = .guided) -> OnboardingDraft {
         var draft = disclosedDefaults
+        draft.companion = .random()
         draft.route = route
         if route == .quick {
             draft.interests = Profile.defaults.interests
@@ -251,7 +265,17 @@ enum StoryLogic {
             return draft.blocker != nil
         case .cravings:
             return draft.canContinueInterests
-        case .welcome, .name, .payoff, .promise, .reflection, .length, .launch:
+        case .landing:
+            return draft.arrived
+        case .alienName:
+            return !draft.companion.trimmedName.isEmpty
+        case .tinyDetour:
+            return draft.find != nil
+        case .pace:
+            return draft.pace != nil
+        case .pledge:
+            return draft.pledged
+        case .welcome, .name, .guide, .payoff, .promise, .reflection, .length, .found, .launch:
             return true
         }
     }
@@ -382,6 +406,19 @@ enum StoryLogic {
         guard let name = displayFirstName(firstName) else { return body }
         let rest = body.prefix(1).lowercased() + body.dropFirst()
         return "\(name), \(rest)"
+    }
+
+    static func foundLine(_ find: TinyFind?, companion: Companion) -> String {
+        switch find {
+        case .cup: return "A cup! \(companion.displayName) wants to live in it."
+        case .clock: return "A clock! \(companion.displayName) can't read it."
+        case .light: return "A light! \(companion.displayName) stared right at it."
+        case .weird, nil: return "Weird! \(companion.displayName) has never been prouder."
+        }
+    }
+
+    static func pledgeLine(pace: DetourPace?, companion: Companion) -> String {
+        "I'll put my phone down and show \(companion.trimmedName.isEmpty ? "my alien" : companion.trimmedName) around \((pace ?? .weekly).promise)."
     }
 
     static func sampleHeadline(firstName: String, isReplay: Bool) -> String {

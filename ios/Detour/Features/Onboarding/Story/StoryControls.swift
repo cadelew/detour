@@ -5,17 +5,10 @@ struct StoryPrimaryButtonStyle: ButtonStyle {
     var enabled: Bool = true
 
     func makeBody(configuration: Configuration) -> some View {
-        let fill = onDark ? Theme.lime : Theme.forest
-        let text = onDark ? Theme.forest : Theme.canvas
         configuration.label
-            .font(Theme.body(.headline))
-            .foregroundStyle(enabled ? text : (onDark ? Theme.canvas : Theme.forest).opacity(0.75))
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .padding(.horizontal, Theme.margin)
-            .background(enabled ? fill : (onDark ? Theme.canvas : Theme.forest).opacity(0.18))
-            .clipShape(Capsule())
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .buttonFace(enabled ? Theme.lime : .white.opacity(onDark ? 0.22 : 0.5),
+                        text: enabled ? Theme.ink : onDark ? Theme.canvas : Theme.inkSoft)
+            .modifier(Squish(pressed: configuration.isPressed))
     }
 }
 
@@ -41,11 +34,11 @@ struct StoryChoiceButton: View {
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(selected ? (onDark ? Theme.forest : Theme.canvas) : Theme.ink)
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(selected ? (onDark ? Theme.lime : Theme.forest) : Theme.canvas)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(selected ? Theme.lime : .white)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         }
         .buttonStyle(StoryPressStyle())
         .disabled(!enabled)
@@ -59,8 +52,7 @@ struct StoryChoiceButton: View {
 struct StoryPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.28, dampingFraction: 0.7), value: configuration.isPressed)
+            .modifier(Squish(pressed: configuration.isPressed))
     }
 }
 
@@ -68,14 +60,12 @@ struct StoryTopBar: View {
     var page: StoryPage
     var progress: Double
     var isReplay: Bool
-    var onPhoto: Bool
     var onBack: () -> Void
     var onSkip: () -> Void
     var onCancel: () -> Void
 
     private var ink: Color {
-        if onPhoto { return Theme.canvas }
-        return page.usesDarkChrome ? Theme.canvas : Theme.forest
+        page.usesDarkChrome ? Theme.canvas : Theme.plum
     }
 
     var body: some View {
@@ -92,9 +82,7 @@ struct StoryTopBar: View {
             } else {
                 Color.clear.frame(width: 44, height: 44)
             }
-            Spacer()
-            StoryProgressCapsules(progress: progress, ink: ink)
-            Spacer()
+            StoryProgressBar(progress: progress, ink: ink)
             if isReplay {
                 Button("Cancel", action: onCancel)
                     .font(Theme.body(.headline))
@@ -116,20 +104,23 @@ struct StoryTopBar: View {
     }
 }
 
-struct StoryProgressCapsules: View {
+/// One bar, because this many dots would only look like a lot of steps.
+struct StoryProgressBar: View {
     var progress: Double
     var ink: Color
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<StoryPage.count, id: \.self) { index in
-                let fill = min(max(progress - Double(index) + 1, 0), 1)
-                let current = abs(progress - Double(index)) < 0.5
-                Capsule()
-                    .fill(ink.opacity(0.22 + 0.78 * fill))
-                    .frame(width: current ? 16 : 6, height: 8)
+        Capsule()
+            .fill(ink.opacity(0.2))
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in
+                    Capsule()
+                        .fill(ink)
+                        .frame(width: max(10, geo.size.width * progress / Double(StoryPage.lastIndex)))
+                }
             }
-        }
+            .frame(height: 10)
+            .padding(.horizontal, Theme.rhythm)
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier("story-progress")
         .accessibilityLabel("Step \(StoryLogic.page(for: progress).rawValue + 1) of \(StoryPage.count)")
@@ -144,11 +135,11 @@ struct StoryWordmark: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text("detour")
-                .font(.system(.title, design: .serif).weight(.medium))
+                .font(Theme.title())
                 .foregroundStyle(light ? Theme.canvas : Theme.ink)
             Text(".")
-                .font(.system(.title, design: .serif).weight(.medium))
-                .foregroundStyle(hidePeriod ? Color.clear : Theme.lime)
+                .font(Theme.title())
+                .foregroundStyle(hidePeriod ? Color.clear : Theme.berry)
                 .onGeometryChange(for: CGPoint.self) { proxy in
                     let frame = proxy.frame(in: .named("story-canvas"))
                     return CGPoint(x: frame.midX, y: frame.midY)

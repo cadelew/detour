@@ -27,7 +27,7 @@ struct CrewSafetySheet: View {
                 }
                 .padding(CrewChrome.margin)
             }
-            .crewScreen()
+            .crewScreen(inSheet: true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
@@ -47,8 +47,8 @@ struct CrewSafetySheet: View {
     private var reportCard: some View {
         CrewCard {
             Text("Report")
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Theme.forest)
+                .font(Theme.title(.headline))
+                .foregroundStyle(Theme.plum)
             CrewMutedText(text: "Saves your reason for this account. This local build does not claim a person has reviewed it.")
             CrewField(title: "Reason", text: $reason, prompt: "What happened?", axis: .vertical)
             CrewPrimaryButton(
@@ -63,8 +63,8 @@ struct CrewSafetySheet: View {
     private var blockCard: some View {
         CrewCard {
             Text("Block")
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Theme.forest)
+                .font(Theme.title(.headline))
+                .foregroundStyle(Theme.plum)
             CrewMutedText(text: "Blocking is immediate. Consider sending a report first so the reason is stored.")
             if !reported {
                 CrewSecondaryButton(title: "Report before blocking") {

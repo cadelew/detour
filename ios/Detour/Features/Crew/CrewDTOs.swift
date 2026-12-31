@@ -43,6 +43,17 @@ struct Crew: Codable, Equatable, Sendable, Identifiable {
 struct Member: Codable, Equatable, Sendable, Identifiable {
     var id: String
     var handle: String
+    var alien: Companion? = nil
+}
+
+extension Member {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        handle = try values.decode(String.self, forKey: .handle)
+        // A kind this version can't draw falls back to a stand-in, not a crew that won't load.
+        alien = try? values.decodeIfPresent(Companion.self, forKey: .alien)
+    }
 }
 
 struct InviteInfo: Codable, Equatable, Sendable, Identifiable {

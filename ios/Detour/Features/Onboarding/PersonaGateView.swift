@@ -16,7 +16,7 @@ struct PersonaGateView: View {
                 HStack {
                     Button("Back", action: onBack)
                         .font(Theme.body(.headline))
-                        .foregroundStyle(Theme.forest)
+                        .foregroundStyle(Theme.plum)
                         .frame(minHeight: Theme.target)
                     Spacer()
                     DetourWordmark()
@@ -45,7 +45,7 @@ struct PersonaGateView: View {
                         .font(Theme.body())
                         .foregroundStyle(Theme.ink)
                 }
-                .tint(Theme.forest)
+                .tint(Theme.plum)
                 .frame(minHeight: Theme.target)
                 .accessibilityIdentifier("age-toggle")
                 .accessibilityHint("Required before a persona session can start")
@@ -68,9 +68,9 @@ struct PersonaGateView: View {
                                 persona = option
                             }
                             .font(Theme.body(.subheadline).weight(.semibold))
-                            .foregroundStyle(persona == option ? Theme.forest : Theme.ink)
+                            .foregroundStyle(persona == option ? Theme.plum : Theme.ink)
                             .frame(maxWidth: .infinity, minHeight: Theme.target)
-                            .background(persona == option ? Theme.lime : Theme.canvasMuted)
+                            .background(persona == option ? Theme.lime : Color.white)
                             .clipShape(Capsule())
                             .accessibilityIdentifier("persona-\(option.rawValue)")
                             .accessibilityAddTraits(persona == option ? [.isSelected, .isButton] : .isButton)
@@ -84,7 +84,7 @@ struct PersonaGateView: View {
             }
             .padding(Theme.margin)
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(WallView())
         .task {
             await app.refreshHealth()
         }
@@ -96,7 +96,7 @@ struct PersonaGateView: View {
             StatusBanner(kind: .info, text: "Local API is ready (\(health.database)).")
         } else if app.health == nil && app.lastError == nil {
             HStack(spacing: Theme.rhythm) {
-                ProgressView().tint(Theme.forest)
+                ProgressView().tint(Theme.plum)
                 Text("Checking the local API…")
                     .font(Theme.body(.callout))
                     .foregroundStyle(Theme.inkSoft)

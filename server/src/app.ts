@@ -31,6 +31,8 @@ function isAccountPath(path: string): boolean {
   return (
     path === "/v1/me" ||
     path === "/me" ||
+    path === "/v1/me/alien" ||
+    path === "/me/alien" ||
     path === "/v1/logout" ||
     path === "/logout" ||
     path === "/v1/account" ||

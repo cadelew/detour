@@ -11,7 +11,7 @@ struct HangInDenSection: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            GoblinView(goblin: .sunny).frame(width: 64)
+            AlienView(alien: .sunny).frame(width: 64)
             VStack(alignment: .leading, spacing: 8) {
                 Text(hungIn.map { "It's up in \($0)" } ?? "Pics or it didn't happen")
                     .font(DenPalette.title(.title3))

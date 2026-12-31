@@ -13,6 +13,10 @@ struct CompletionView: View {
     @State private var savingPhoto = false
     @State private var pendingData: Data?
     @State private var boundUserId: String?
+    @State private var party = 0
+    @State private var shownXP = 0
+    @State private var sound = DenSound()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -25,46 +29,36 @@ struct CompletionView: View {
                     subtitle: "\(memory.place) · \(PersonalFormatting.day(memory.completedAt))"
                 )
 
-                ZStack(alignment: .bottomLeading) {
-                    Group {
-                        if let preview {
-                            Image(uiImage: preview)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            Image(Theme.photoName(for: memory.category))
-                                .resizable()
-                                .scaledToFill()
-                        }
-                    }
+                PokeableAlien(companion: app.companion, height: 150, cheering: true)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 220)
-                    .clipped()
-                    PhotoScrim()
-                    Text(memory.xpAwarded > 0 ? PersonalFormatting.plusXP(memory.xpAwarded) : "Memory saved")
-                        .font(.system(.title2, design: .serif))
-                        .foregroundStyle(.white)
-                        .padding(16)
+                    .padding(.top, 12)
+                    .background { ConfettiBurst(trigger: party).frame(width: 600, height: 600) }
+
+                HungPicture(category: memory.category, image: preview, height: 240, tilt: -1.2) {
+                    Text(memory.title)
+                        .font(Theme.title(.title3))
+                        .foregroundStyle(Theme.ink)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(memory.xpAwarded > 0 ? PersonalFormatting.plusXP(memory.xpAwarded) : "No new XP")
-                        .font(.system(.title, design: .serif))
-                        .foregroundStyle(Theme.forest)
+                    Text(memory.xpAwarded > 0 ? PersonalFormatting.plusXP(shownXP) : "No new XP")
+                        .contentTransition(.numericText())
+                        .accessibilityLabel(memory.xpAwarded > 0 ? PersonalFormatting.plusXP(memory.xpAwarded) : "No new XP")
+                        .font(Theme.title(.title))
+                        .foregroundStyle(Theme.plum)
                     Text(memory.xpAwarded > 0
                          ? "This completion added XP. Your total is \(totalXP)."
                          : "This quest already awarded XP today. The memory is still saved. Your total is \(totalXP).")
                         .font(.body)
-                        .foregroundStyle(Theme.ink.opacity(0.8))
+                        .foregroundStyle(Theme.inkSoft)
                     Text("Recorded as a self-confirm. Detour does not claim verified attendance.")
                         .font(.footnote)
-                        .foregroundStyle(Theme.ink.opacity(0.7))
+                        .foregroundStyle(Theme.inkSoft)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.lime.opacity(0.28))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
 
                 HangInDenSection(memory: memory, photo: preview)
 
@@ -72,19 +66,14 @@ struct CompletionView: View {
 
                 NavigationLink(value: PersonalRoute.memory(memory)) {
                     Text("Open in Memories")
-                        .font(.headline)
-                        .foregroundStyle(Theme.forest)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Theme.forest, lineWidth: 1)
-                        )
+                        .buttonFace(.white)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SquishButtonStyle())
             }
             .padding(16)
         }
         .journalScreen()
+        .task { await celebrate() }
         .navigationTitle("Complete")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -102,14 +91,30 @@ struct CompletionView: View {
     }
 
     @ViewBuilder
+    /// The payoff for going outside: confetti, a fanfare, and the XP counting up under your thumb.
+    private func celebrate() async {
+        guard party == 0 else { return }
+        party = 1
+        try? await Task.sleep(for: .seconds(0.3))
+        Haptics.success()
+        sound.fanfare()
+        let steps = reduceMotion ? 1 : 10
+        for step in 1...steps where memory.xpAwarded > 0 {
+            withAnimation { shownXP = memory.xpAwarded * step / steps }
+            sound.tick(step - 1)
+            try? await Task.sleep(for: .seconds(0.07))
+        }
+        shownXP = memory.xpAwarded
+    }
+
     private var photoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Private photo")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             Text("Optional. The photo stays on this device unless you hang it in a den. Location metadata is always stripped.")
                 .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.72))
+                .foregroundStyle(Theme.inkSoft)
 
             if let preview {
                 Image(uiImage: preview)
@@ -118,17 +123,13 @@ struct CompletionView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 220)
                     .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .accessibilityLabel("Private photo for \(memory.title)")
             }
 
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 Text(preview == nil ? "Add a private photo" : "Replace photo")
-                    .font(.headline)
-                    .foregroundStyle(Theme.forest)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .buttonFace()
             }
             .disabled(savingPhoto)
             .accessibilityLabel(preview == nil ? "Add a private photo" : "Replace photo")
@@ -142,7 +143,7 @@ struct CompletionView: View {
             if savingPhoto {
                 Text("Saving photo on this device…")
                     .font(.footnote)
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
             }
 
             if let photoError {

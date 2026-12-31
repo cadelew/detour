@@ -49,7 +49,7 @@ struct StoryFlowView: View {
     @State private var wordmarkDot: CGPoint?
     @GestureState private var dragActive = false
     @AccessibilityFocusState private var focusedPage: StoryPage?
-    @FocusState private var nameFocused: Bool
+    @FocusState private var nameFocused: StoryPage?
 
     private var page: StoryPage { StoryLogic.page(for: progress) }
     private var controlPage: StoryPage {
@@ -58,14 +58,14 @@ struct StoryFlowView: View {
         return page
     }
     private var onDarkScene: Bool { page.usesDarkChrome }
-    private var onWelcomePhoto: Bool { progress < 0.45 }
 
     var body: some View {
         ZStack {
             StoryScenery(
                 progress: progress,
                 isAnimating: scenePhase == .active,
-                reduceMotion: reduceMotion
+                reduceMotion: reduceMotion,
+                visitor: draft.companion.look
             )
             .id(sceneryEpoch)
             .transition(.opacity)
@@ -81,15 +81,14 @@ struct StoryFlowView: View {
                     page: controlPage,
                     progress: progress,
                     isReplay: isReplay,
-                    onPhoto: onWelcomePhoto,
                     onBack: goBack,
                     onSkip: skipToLaunch,
                     onCancel: onCancelReplay
                 )
 
                 StoryWordmark(
-                    light: onWelcomePhoto,
-                    hidePeriod: true,
+                    light: false,
+                    hidePeriod: false,
                     onPeriodCenter: { wordmarkDot = $0 }
                 )
                 .padding(.horizontal, Theme.margin)
@@ -108,19 +107,19 @@ struct StoryFlowView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .coordinateSpace(name: "story-canvas")
+        .preference(key: DarkWall.self, value: onDarkScene)
         .modifier(StoryProgressProbe(progress: progress, box: progressBox))
         .sensoryFeedback(.selection, trigger: draft.scrollBand)
         .sensoryFeedback(.selection, trigger: draft.ageBand)
         .sensoryFeedback(.selection, trigger: draft.minutes)
         .sensoryFeedback(.selection, trigger: draft.interests)
         .sensoryFeedback(.selection, trigger: draft.blocker)
-        .sensoryFeedback(.impact(weight: .light), trigger: controlPage)
+        .sensoryFeedback(.selection, trigger: draft.find)
+        .sensoryFeedback(.selection, trigger: draft.pace)
         .sensoryFeedback(.success, trigger: successPulse)
         .onChange(of: controlPage) { _, newPage in
             focusedPage = newPage
-            if newPage != .name {
-                nameFocused = false
-            }
+            if newPage != nameFocused { nameFocused = nil }
         }
         .onChange(of: dragActive) { _, active in
             if !active {
@@ -185,8 +184,14 @@ struct StoryFlowView: View {
     }
 
     private var continueHint: String {
-        if (controlPage == .scroll || controlPage == .age || controlPage == .blocker), !canUsePrimary {
-            return "Choose an answer to continue"
+        guard !canUsePrimary else { return "" }
+        switch controlPage {
+        case .landing: return "Knock on the hatch until it opens"
+        case .alienName: return "Give your alien a name to continue"
+        case .tinyDetour: return "Take the tiny detour to continue"
+        case .pledge: return "Hold the button above to continue"
+        case .scroll, .age, .blocker, .pace: return "Choose an answer to continue"
+        default: break
         }
         if controlPage == .cravings, !canUsePrimary { return "Pick at least 3 to continue" }
         return ""
@@ -195,8 +200,10 @@ struct StoryFlowView: View {
     private var primaryTitle: String {
         switch controlPage {
         case .welcome: return "Show me"
+        case .landing: return draft.arrived ? "Say hi" : "Knock to open"
+        case .alienName: return "That's the one"
         case .promise: return "Take it back"
-        case .name, .scroll, .age, .payoff, .blocker, .reflection, .cravings, .length: return "Continue"
+        case .name, .guide, .scroll, .age, .payoff, .blocker, .reflection, .cravings, .length, .tinyDetour, .found, .pace, .pledge: return "Continue"
         case .launch: return isReplay ? "Save changes" : "Take a detour"
         }
     }
@@ -218,7 +225,7 @@ struct StoryFlowView: View {
 
     private func primaryAction() {
         guard !isNavigating else { return }
-        nameFocused = false
+        nameFocused = nil
         if controlPage == .launch {
             guard !isSaving else { return }
             successPulse += 1
@@ -230,20 +237,20 @@ struct StoryFlowView: View {
     }
 
     private func submitName() {
-        guard controlPage == .name else { return }
+        guard controlPage == .name || controlPage == .alienName else { return }
         primaryAction()
     }
 
     private func goBack() {
         guard !isNavigating else { return }
         guard controlPage.rawValue > 0 else { return }
-        nameFocused = false
+        nameFocused = nil
         go(to: Double(controlPage.rawValue - 1))
     }
 
     private func skipToLaunch() {
         guard !isNavigating else { return }
-        nameFocused = false
+        nameFocused = nil
         go(to: StoryPage.launch.progress)
     }
 
@@ -288,7 +295,7 @@ struct StoryFlowView: View {
                 }
                 guard dragAxis == .horizontal else { return }
                 if dragOrigin == nil {
-                    nameFocused = false
+                    nameFocused = nil
                     navigationID += 1
                     destination = nil
                     let start = progressBox.value
@@ -332,6 +339,7 @@ struct StoryFlowView: View {
             from: origin,
             draft: draft
         )
+        if target != StoryLogic.page(for: origin).progress { Haptics.press() }
         go(to: target)
     }
 }

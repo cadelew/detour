@@ -6,7 +6,6 @@ struct CrewView: View {
 
     var body: some View {
         CrewDirectoryView(path: $path)
-            .crewScreen()
             .id(app.userId)
             .onChange(of: app.userId) { _, _ in
                 path.removeAll()

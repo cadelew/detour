@@ -8,8 +8,8 @@ struct DenDoorwayCard: View {
         NavigationLink(value: CrewRoute.den(crewId)) {
             HStack(spacing: 12) {
                 HStack(alignment: .bottom, spacing: -8) {
-                    GoblinView(goblin: .noodle).frame(height: 74)
-                    GoblinView(goblin: .sunny).frame(height: 60)
+                    AlienView(alien: .noodle).frame(height: 74)
+                    AlienView(alien: .sunny).frame(height: 60)
                 }
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -173,7 +173,8 @@ struct DenView: View {
         stage.onKitchenParty = { partyStore.markSeen(latest, userId: userId) }
         stage.update(
             den: latest, members: members, userId: userId,
-            celebrate: partyStore.shouldCelebrate(latest, userId: userId), store: store
+            celebrate: partyStore.shouldCelebrate(latest, userId: userId), store: store,
+            companion: app.companion
         )
     }
 

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
-import { ApiError, body, type Env, type Profile } from "./core.js";
+import { ApiError, body, type Alien, type Env, type Profile } from "./core.js";
 import { isUniqueViolation, type Database, type SQL } from "./db.js";
 
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -44,7 +44,23 @@ const ProfileBody = z.strictObject({
   stepFree: z.boolean(),
 });
 
-type UserRow = {
+export const ALIEN_KINDS = ["sunny", "oneEye", "noodle"] as const;
+export const ALIEN_COATS = ["original", "moss", "bubblegum", "grape", "mint"] as const;
+const ALIEN_NAME_LIMIT = 14;
+
+const AlienBody = z.strictObject({
+  alien: z.enum(ALIEN_KINDS),
+  coat: z.enum(ALIEN_COATS),
+  name: z.string(),
+});
+
+export type AlienColumns = {
+  alienKind: string | null;
+  alienCoat: string | null;
+  alienName: string | null;
+};
+
+type UserRow = AlienColumns & {
   id: string;
   persona: string;
   handle: string | null;
@@ -64,6 +80,7 @@ type TokenRow = {
 export type Me = {
   id: string;
   profile: Profile | null;
+  alien: Alien | null;
 };
 
 export function digestToken(token: string): string {
@@ -118,6 +135,25 @@ export function parseProfile(input: z.infer<typeof ProfileBody>): Profile {
   };
 }
 
+export function parseAlien(input: z.infer<typeof AlienBody>): Alien {
+  const name = input.name.replace(/\s+/g, " ").trim();
+  // Counted the way people count: one emoji is one character, however it is built.
+  const length = [...new Intl.Segmenter().segment(name)].length;
+  if (length < 1 || length > ALIEN_NAME_LIMIT || name.length > 200 || /\p{Cc}/u.test(name)) {
+    throw new ApiError(422, "invalid", "Alien names are 1 to 14 characters");
+  }
+  return { alien: input.alien, coat: input.coat, name };
+}
+
+export function alienFromRow(row: AlienColumns): Alien | null {
+  if (!row.alienKind || !row.alienCoat || !row.alienName) return null;
+  return { alien: row.alienKind, coat: row.alienCoat, name: row.alienName };
+}
+
+function meFromRow(row: UserRow): Me {
+  return { id: row.id, profile: profileFromRow(row), alien: alienFromRow(row) };
+}
+
 function parseInterests(value: unknown): string[] | null {
   if (value == null) return null;
   if (typeof value === "string") {
@@ -168,7 +204,10 @@ async function loadUser(sql: SQL, userId: string): Promise<UserRow | null> {
        minutes AS minutes,
        budget_cents AS "budgetCents",
        radius_m AS "radiusM",
-       step_free AS "stepFree"
+       step_free AS "stepFree",
+       alien_kind AS "alienKind",
+       alien_coat AS "alienCoat",
+       alien_name AS "alienName"
      FROM users
      WHERE id = $1`,
     [userId],
@@ -246,7 +285,7 @@ export async function loginPersona(
     return {
       token,
       expiresAt: expiresAt.toISOString(),
-      me: { id: user.id, profile: profileFromRow(user) },
+      me: meFromRow(user),
     };
   });
 }
@@ -258,7 +297,7 @@ accountRoutes.get("/me", async (c) => {
   if (!user) {
     throw new ApiError(401, "unauthorized", "Sign in required");
   }
-  return c.json({ id: user.id, profile: profileFromRow(user) } satisfies Me);
+  return c.json(meFromRow(user));
 });
 
 accountRoutes.put("/me", async (c) => {
@@ -291,7 +330,20 @@ accountRoutes.put("/me", async (c) => {
     }
     throw error;
   }
-  return c.json({ id: c.var.userId, profile } satisfies Me);
+  const user = await loadUser(c.var.db, c.var.userId);
+  if (!user) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  return c.json(meFromRow(user));
+});
+
+accountRoutes.put("/me/alien", async (c) => {
+  const alien = parseAlien(await body(c, AlienBody));
+  await c.var.db.query(
+    `UPDATE users SET alien_kind = $2, alien_coat = $3, alien_name = $4 WHERE id = $1`,
+    [c.var.userId, alien.alien, alien.coat, alien.name],
+  );
+  return c.json(alien);
 });
 
 accountRoutes.post("/logout", async (c) => {

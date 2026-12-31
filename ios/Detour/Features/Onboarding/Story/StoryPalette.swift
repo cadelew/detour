@@ -2,15 +2,6 @@ import SwiftUI
 import UIKit
 
 enum StoryPalette {
-    static let canvas = Theme.canvas
-    static let forest = Theme.forest
-    static let lime = Theme.lime
-    static let ink = Theme.ink
-    static let coral = Color(red: 255 / 255, green: 138 / 255, blue: 102 / 255)
-    static let sky = Color(red: 143 / 255, green: 211 / 255, blue: 255 / 255)
-    static let sun = Color(red: 255 / 255, green: 201 / 255, blue: 60 / 255)
-    static let grape = Color(red: 75 / 255, green: 46 / 255, blue: 131 / 255)
-
     static func sceneColor(progress: Double) -> Color {
         let last = Double(StoryPage.lastIndex)
         let clamped = min(max(progress, 0), last)
@@ -23,17 +14,24 @@ enum StoryPalette {
 
     static func sceneColor(for page: StoryPage) -> Color {
         switch page {
-        case .welcome: return canvas
-        case .name: return coral
-        case .scroll: return sky
-        case .age: return Color(red: 92 / 255, green: 148 / 255, blue: 168 / 255)
-        case .payoff: return forest
-        case .promise: return sun
-        case .blocker: return Color(red: 232 / 255, green: 154 / 255, blue: 92 / 255)
-        case .reflection: return Color(red: 168 / 255, green: 196 / 255, blue: 112 / 255)
-        case .cravings: return grape
-        case .length: return Color(red: 132 / 255, green: 176 / 255, blue: 96 / 255)
-        case .launch: return lime
+        case .welcome: return Theme.sage
+        case .landing: return Theme.sun
+        case .alienName: return Theme.peach
+        case .name: return Theme.lavender
+        case .guide: return Theme.sage
+        case .scroll: return Theme.sky
+        case .age: return Theme.lavender
+        case .payoff: return Theme.plum
+        case .promise: return Theme.peach
+        case .blocker: return Theme.sky
+        case .reflection: return Theme.lavender
+        case .cravings: return Theme.plum
+        case .length: return Theme.sky
+        case .tinyDetour: return Theme.sun
+        case .found: return Theme.sky
+        case .pace: return Theme.lavender
+        case .pledge: return Theme.peach
+        case .launch: return Theme.sage
         }
     }
 

@@ -37,12 +37,16 @@ struct MemoriesView: View {
             Text("Memories")
                 .font(.caption.weight(.semibold))
                 .tracking(1.2)
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .accessibilityAddTraits(.isHeader)
-            HighlighterHeadline(leading: "Your season", highlight: "so far.")
+            HStack(alignment: .bottom, spacing: 8) {
+                HighlighterHeadline(leading: "Your season", highlight: "so far.")
+                Spacer(minLength: 0)
+                PokeableAlien(alien: .oneEye, height: 100)
+            }
             Text("Completed quests stay on your account. Photos stay on this device.")
                 .font(.body)
-                .foregroundStyle(Theme.ink.opacity(0.78))
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -85,14 +89,9 @@ struct MemoriesView: View {
                         Spacer()
                         Image(systemName: "arrow.right")
                     }
-                    .font(.headline)
-                    .foregroundStyle(Theme.forest)
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .buttonFace()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SquishButtonStyle())
                 .accessibilityLabel("Create recap")
                 .accessibilityHint("Opens this month's recap")
             }
@@ -100,10 +99,11 @@ struct MemoriesView: View {
     }
 
     private func seasonStats(_ recap: RecapSummary) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 10) {
             stat(icon: "bolt.fill", value: "\(recap.count)", label: recap.count == 1 ? "quest completed" : "quests completed")
             stat(icon: "sparkles", value: "\(recap.xp)", label: "XP this UTC month")
         }
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(recap.count) quests completed, \(recap.xp) XP this UTC month")
     }
@@ -111,37 +111,29 @@ struct MemoriesView: View {
     private func stat(icon: String, value: String, label: String) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: icon)
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(value)
-                    .font(.system(.title2, design: .serif))
+                    .font(Theme.title(.title2))
                     .foregroundStyle(Theme.ink)
                 Text(label)
                     .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
+                    .foregroundStyle(Theme.inkSoft)
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxHeight: .infinity)
+        .paperCard(padding: 12)
     }
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ZStack(alignment: .bottomLeading) {
-                Image("DetourHero")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 220)
-                    .clipped()
-                PhotoScrim()
+            HungPicture(category: "", image: nil, height: 200, tilt: -1) {
                 Text("No memories yet")
-                    .font(.system(.title2, design: .serif))
-                    .foregroundStyle(.white)
-                    .padding(16)
+                    .font(Theme.title(.title3))
+                    .foregroundStyle(Theme.ink)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
 
             StatusPanel(
                 title: "Your journal is empty",
@@ -156,14 +148,14 @@ struct MemoriesView: View {
         let tiles = memories.prefix(8).map { memory in
             MosaicItem(memory: memory, image: JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id))
         }
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 14) {
             mosaicLayout(Array(tiles))
             if memories.count > 8 {
                 ForEach(Array(memories.dropFirst(8))) { memory in
                     NavigationLink(value: PersonalRoute.memory(memory)) {
                         CompactMemoryRow(memory: memory, image: JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                 }
             }
         }
@@ -179,17 +171,17 @@ struct MemoriesView: View {
                 mosaicLink(tiles[1], height: 220)
             }
         } else {
-            HStack(alignment: .top, spacing: 10) {
-                mosaicLink(tiles[0], height: 280)
-                VStack(spacing: 10) {
-                    mosaicLink(tiles[1], height: 135)
+            HStack(alignment: .top, spacing: 12) {
+                mosaicLink(tiles[0], height: 304)
+                VStack(spacing: 14) {
+                    mosaicLink(tiles[1], height: 116)
                     if tiles.count > 2 {
-                        mosaicLink(tiles[2], height: 135)
+                        mosaicLink(tiles[2], height: 116)
                     }
                 }
             }
             if tiles.count > 3 {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
                     ForEach(Array(tiles.dropFirst(3))) { item in
                         mosaicLink(item, height: 132)
                     }
@@ -202,7 +194,7 @@ struct MemoriesView: View {
         NavigationLink(value: PersonalRoute.memory(item.memory)) {
             MemoryMosaicTile(memory: item.memory, image: item.image, height: height)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
     }
 
     private func load() async {
@@ -243,19 +235,8 @@ private struct CompactMemoryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(Theme.photoName(for: memory.category))
-                        .resizable()
-                        .scaledToFill()
-                }
-            }
-            .frame(width: 64, height: 64)
-            .clipped()
+            MemoryPicture(category: memory.category, image: image)
+                .frame(width: 64, height: 64)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
@@ -264,11 +245,11 @@ private struct CompactMemoryRow: View {
                     .foregroundStyle(Theme.ink)
                 Text("\(PersonalFormatting.category(memory.category)) · \(PersonalFormatting.day(memory.completedAt))")
                     .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
+                    .foregroundStyle(Theme.inkSoft)
             }
             Spacer()
         }
-        .frame(minHeight: 44)
+        .paperCard(padding: 10)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(memory.title), \(memory.place)")
         .accessibilityHint("Opens this memory")

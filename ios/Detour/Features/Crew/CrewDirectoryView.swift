@@ -46,15 +46,19 @@ struct CrewDirectoryView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             DetourWordmark()
-            VStack(alignment: .leading, spacing: 2) {
-                Text("The usual")
-                    .font(.system(.largeTitle, design: .serif))
-                    .foregroundStyle(Theme.ink)
-                LimeHighlight(text: "suspects.", font: .system(.largeTitle, design: .serif))
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("The usual")
+                        .font(Theme.title(.largeTitle))
+                        .foregroundStyle(Theme.ink)
+                    LimeHighlight(text: "suspects.")
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                PokeableAlien(alien: .noodle, height: 104)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            CrewMutedText(text: "Find a time with people you already know. Nothing is shared until you opt in.")
+            CrewMutedText(text: "Your friends have aliens from the same planet. Show them Earth together. Your free time stays private until you opt in.")
         }
     }
 
@@ -76,7 +80,7 @@ struct CrewDirectoryView: View {
         } else if crews.isEmpty {
             CrewEmptyState(
                 title: "No crew yet",
-                detail: "Start a crew for people you actually hang out with, or paste an invite. Detour will not invent friends or plans."
+                detail: "Find the others from your alien's planet: start a crew with people you actually hang out with, or paste an invite. Detour will not invent friends or plans."
             )
         } else {
             VStack(alignment: .leading, spacing: 12) {
@@ -90,7 +94,7 @@ struct CrewDirectoryView: View {
                     NavigationLink(value: CrewRoute.hub(crew.id)) {
                         CrewDirectoryRow(crew: crew, userId: app.userId)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                 }
             }
         }
@@ -140,7 +144,7 @@ private struct CrewDirectoryRow: View {
                 }
             }
             Text(crew.name)
-                .font(.system(.title3, design: .serif).weight(.semibold))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             CrewMutedText(text: memberLine)
             if let poll = CrewLogic.openPolls(in: crew, now: Date()).first {
@@ -204,7 +208,7 @@ struct CrewCreateSheet: View {
                 Spacer()
             }
             .padding(CrewChrome.margin)
-            .crewScreen()
+            .crewScreen(inSheet: true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -221,6 +225,7 @@ struct CrewCreateSheet: View {
         errorMessage = nil
         do {
             let crew = try await CrewAPI.create(api: app.api, name: valid)
+            Haptics.success()
             isSaving = false
             onCreated(crew)
         } catch {
@@ -263,7 +268,7 @@ struct CrewJoinSheet: View {
                 Spacer()
             }
             .padding(CrewChrome.margin)
-            .crewScreen()
+            .crewScreen(inSheet: true)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

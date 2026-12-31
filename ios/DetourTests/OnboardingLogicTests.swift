@@ -40,18 +40,62 @@ final class OnboardingLogicTests: XCTestCase {
         XCTAssertEqual(store.firstName, "")
     }
 
-    func testPageOrderIsElevenScreens() {
-        XCTAssertEqual(StoryPage.allCases.map(\.rawValue), Array(0...10))
-        XCTAssertEqual(StoryPage.count, 11)
+    func testStoryLandsNamesThenAsksQuestions() {
+        XCTAssertEqual(StoryPage.allCases, [
+            .welcome, .landing, .alienName, .name, .guide,
+            .scroll, .age, .payoff, .promise, .blocker, .reflection, .cravings, .length,
+            .tinyDetour, .found, .pace, .pledge, .launch,
+        ])
+        XCTAssertEqual(StoryPage.allCases.map(\.rawValue), Array(0..<StoryPage.count))
         XCTAssertEqual(StoryLogic.page(for: 0), .welcome)
-        XCTAssertEqual(StoryLogic.page(for: 1), .name)
-        XCTAssertEqual(StoryLogic.page(for: 5), .promise)
-        XCTAssertEqual(StoryLogic.page(for: 6), .blocker)
-        XCTAssertEqual(StoryLogic.page(for: 9), .length)
-        XCTAssertEqual(StoryLogic.page(for: 10), .launch)
-        XCTAssertTrue(StoryPage.payoff.usesDarkChrome)
-        XCTAssertTrue(StoryPage.cravings.usesDarkChrome)
-        XCTAssertFalse(StoryPage.promise.usesDarkChrome)
+        XCTAssertEqual(StoryLogic.page(for: 99), .launch)
+        XCTAssertEqual(StoryPage.allCases.filter(\.usesDarkChrome), [.payoff, .cravings])
+    }
+
+    func testAlienStepsGateForwardMotion() {
+        var draft = OnboardingDraft.fresh()
+        XCTAssertFalse(StoryLogic.canAdvance(from: .landing, draft: draft))
+        draft.arrived = true
+        XCTAssertTrue(StoryLogic.canAdvance(from: .landing, draft: draft))
+        draft.companion.name = "   "
+        XCTAssertFalse(StoryLogic.canAdvance(from: .alienName, draft: draft))
+        draft.companion.name = "Pip"
+        XCTAssertTrue(StoryLogic.canAdvance(from: .alienName, draft: draft))
+        XCTAssertFalse(StoryLogic.canAdvance(from: .tinyDetour, draft: draft))
+        draft.find = .cup
+        XCTAssertTrue(StoryLogic.canAdvance(from: .tinyDetour, draft: draft))
+        XCTAssertFalse(StoryLogic.canAdvance(from: .pace, draft: draft))
+        draft.pace = .often
+        XCTAssertTrue(StoryLogic.canAdvance(from: .pace, draft: draft))
+        XCTAssertFalse(StoryLogic.canAdvance(from: .pledge, draft: draft))
+        draft.pledged = true
+        XCTAssertTrue(StoryLogic.canAdvance(from: .pledge, draft: draft))
+        XCTAssertEqual(StoryLogic.pledgeLine(pace: .often, companion: draft.companion), "I'll put my phone down and show Pip around a few times a week.")
+    }
+
+    func testCompanionStoreKeepsYourAlienAndNamesASkippedOne() {
+        let store = CompanionStore(defaults: UserDefaults(suiteName: suiteName)!)
+        XCTAssertNil(store.companion)
+        store.save(Companion(alien: .noodle, coat: .grape, name: "  Sir   Pip "))
+        XCTAssertEqual(store.companion, Companion(alien: .noodle, coat: .grape, name: "Sir Pip"))
+        store.save(Companion(alien: .sunny, coat: .original, name: " "))
+        XCTAssertTrue(Companion.suggestions.contains(store.companion?.name ?? ""))
+        store.clear()
+        XCTAssertNil(store.companion)
+    }
+
+    @MainActor
+    func testReplayKeepsTheAlienThatLanded() {
+        let suite = UserDefaults(suiteName: suiteName)!
+        let app = AppModel(defaults: suite)
+        app.onboardingDraft.companion = Companion(alien: .oneEye, coat: .moss, name: "Pip")
+        app.rememberIntro()
+        app.renameCompanion("Mort")
+        app.renameCompanion("  ")
+        app.prepareIntroReplay()
+        XCTAssertTrue(app.onboardingDraft.arrived)
+        XCTAssertEqual(app.onboardingDraft.companion, Companion(alien: .oneEye, coat: .moss, name: "Mort"))
+        XCTAssertEqual(AppModel(defaults: suite).companion?.name, "Mort")
     }
 
     func testScrollAgeBlockerAndCravingsGateForwardMotion() {
@@ -81,9 +125,6 @@ final class OnboardingLogicTests: XCTestCase {
         draft.blocker = .phone
         draft.minutes = 30
         draft.interests = ["culture", "creative", "sports"]
-        XCTAssertEqual(StoryPage.launch.progress, 10)
-        XCTAssertEqual(StoryLogic.page(for: 3), .age)
-        XCTAssertEqual(StoryLogic.page(for: 5), .promise)
         XCTAssertEqual(draft.firstName, "Caden")
         XCTAssertEqual(draft.scrollBand, .fiveToSix)
         XCTAssertEqual(draft.ageBand, .eighteenToTwentyFour)
@@ -106,20 +147,20 @@ final class OnboardingLogicTests: XCTestCase {
         var draft = OnboardingDraft.fresh()
         draft.scrollBand = .oneToTwo
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 2.2, predicted: 2.3, from: 2, draft: draft),
-            2
+            StoryLogic.snapTarget(progress: 5.2, predicted: 5.3, from: 5, draft: draft),
+            5
         )
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 2.26, predicted: 2.3, from: 2, draft: draft),
-            3
+            StoryLogic.snapTarget(progress: 5.26, predicted: 5.3, from: 5, draft: draft),
+            6
         )
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 2.1, predicted: 2.6, from: 2, draft: draft),
-            3
+            StoryLogic.snapTarget(progress: 5.1, predicted: 5.6, from: 5, draft: draft),
+            6
         )
         XCTAssertEqual(
-            StoryLogic.snapTarget(progress: 2.8, predicted: 2.4, from: 3, draft: draft),
-            2
+            StoryLogic.snapTarget(progress: 5.8, predicted: 5.4, from: 6, draft: draft),
+            5
         )
     }
 
@@ -268,9 +309,9 @@ final class OnboardingLogicTests: XCTestCase {
 
     func testForwardDragResistsWhenAnswerMissing() {
         let draft = OnboardingDraft.fresh()
-        let dragged = StoryLogic.dragProgress(from: 2, translation: -200, pageWidth: 400, draft: draft)
-        XCTAssertLessThan(dragged, 2.2)
-        XCTAssertEqual(StoryLogic.snapTarget(progress: dragged, predicted: dragged, from: 2, draft: draft), 2)
+        let dragged = StoryLogic.dragProgress(from: 5, translation: -200, pageWidth: 400, draft: draft)
+        XCTAssertLessThan(dragged, 5.2)
+        XCTAssertEqual(StoryLogic.snapTarget(progress: dragged, predicted: dragged, from: 5, draft: draft), 5)
     }
 
     func testOnboardingRoutesAreGuidedAndQuickOnly() {

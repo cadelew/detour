@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { ApiError } from "../core.js";
+import { alienFromRow, type AlienColumns } from "../accounts.js";
+import { ApiError, type Alien } from "../core.js";
 import type { SQL } from "../db.js";
 import {
   INVITE_TTL_MS,
@@ -17,7 +18,7 @@ import {
 } from "./time.js";
 import { coveringCount, displayedFreeCount, type MemberGrant } from "./slots.js";
 
-export type Member = { id: string; handle: string };
+export type Member = { id: string; handle: string; alien: Alien | null };
 export type InviteInfo = { id: string; expiresAt: string };
 export type PlanOption = { id: string; label: string; votes: number };
 export type Plan = {
@@ -45,7 +46,7 @@ export type Crew = {
 export type Grant = { intervals: Interval[]; updatedAt: string | null };
 
 type CrewRow = { id: string; name: string; ownerId: string };
-type MemberRow = { id: string; handle: string | null };
+type MemberRow = AlienColumns & { id: string; handle: string | null };
 type InviteRow = { id: string; expiresAt: unknown };
 type PlanRow = {
   id: string;
@@ -288,14 +289,15 @@ export async function purgeMemberContributions(
 
 async function loadMembers(sql: SQL, crewId: string): Promise<Member[]> {
   const rows = await sql.query<MemberRow>(
-    `SELECT u.id AS id, u.handle AS handle
+    `SELECT u.id AS id, u.handle AS handle, u.alien_kind AS "alienKind",
+            u.alien_coat AS "alienCoat", u.alien_name AS "alienName"
      FROM crew_members m
      INNER JOIN users u ON u.id = m.user_id
      WHERE m.crew_id = $1
      ORDER BY u.id ASC`,
     [crewId],
   );
-  return rows.map((row) => ({ id: row.id, handle: row.handle ?? "" }));
+  return rows.map((row) => ({ id: row.id, handle: row.handle ?? "", alien: alienFromRow(row) }));
 }
 
 async function loadInvites(

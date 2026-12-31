@@ -4,12 +4,14 @@ import SwiftUI
 struct DetourApp: App {
     @State private var model = AppModel()
 
+    init() { Theme.styleNavigationTitles() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.forest)
-                .preferredColorScheme(.light)
+                .tint(Theme.plum)
+                .modifier(StatusBarInk())
         }
     }
 }

@@ -244,6 +244,7 @@ struct CrewPlanDetailView: View {
         actionMessage = nil
         do {
             plan = try await CrewAPI.vote(api: app.api, planId: planId, optionId: option.id)
+            Haptics.success()
             isWorking = false
             app.invalidate()
         } catch {
@@ -283,6 +284,7 @@ struct CrewPlanDetailView: View {
         actionMessage = nil
         do {
             plan = try await CrewAPI.rsvp(api: app.api, planId: planId, status: status)
+            Haptics.success()
             isWorking = false
             app.invalidate()
         } catch {

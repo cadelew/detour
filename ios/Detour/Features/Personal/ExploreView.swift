@@ -77,12 +77,12 @@ struct ExploreView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Explore")
-                .font(.system(.largeTitle, design: .serif))
+                .font(Theme.title(.largeTitle))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("Real-life quests, new spots, and ways to make the most of wherever you are.")
                 .font(.body)
-                .foregroundStyle(Theme.ink.opacity(0.72))
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -103,17 +103,13 @@ struct ExploreView: View {
                 Task { await runSearch() }
             }
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.forest)
+            .foregroundStyle(Theme.plum)
             .frame(minWidth: Theme.target, minHeight: Theme.target)
             .accessibilityLabel("Search this place")
         }
         .padding(.horizontal, 12)
-        .background(Color.white.opacity(0.78))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.forest.opacity(0.12), lineWidth: 1)
-        )
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
     }
 
     private var locationRow: some View {
@@ -123,7 +119,7 @@ struct ExploreView: View {
                     Task { await useLocation() }
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: Theme.target)
                 .accessibilityHint("Asks once for location permission and takes a single fix")
 
@@ -135,7 +131,7 @@ struct ExploreView: View {
                     camera = .automatic
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: Theme.target)
                 .disabled(session.origin == nil && query.isEmpty)
                 .accessibilityHint("Clears the in-memory place and nearby ideas")
@@ -144,18 +140,18 @@ struct ExploreView: View {
                     showWindow.toggle()
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: Theme.target)
             }
 
             if let origin = session.origin {
                 Text(originCopy(origin))
                     .font(.footnote)
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
             } else {
                 Text("Search anywhere or tap the map to drop a pin. GPS stays off until you choose Use my location.")
                     .font(.footnote)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -224,7 +220,7 @@ struct ExploreView: View {
                 } else if let searchMessage = session.searchMessage {
                     Text(searchMessage)
                         .font(.footnote)
-                        .foregroundStyle(Theme.ink.opacity(0.75))
+                        .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -252,7 +248,7 @@ struct ExploreView: View {
                 NavigationLink(value: PersonalRoute.quest(match.quest.id)) {
                     ExploreSelectionCard(match: match)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SquishButtonStyle())
                 .padding(12)
             }
         }
@@ -263,7 +259,7 @@ struct ExploreView: View {
         let visible = visibleQuests
         VStack(alignment: .leading, spacing: 12) {
             Text("Self-guided quests")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
 
             if visible.isEmpty {
@@ -284,7 +280,7 @@ struct ExploreView: View {
                     NavigationLink(value: PersonalRoute.quest(quest.id)) {
                         CompactQuestRow(quest: quest)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                 }
             }
         }
@@ -297,7 +293,7 @@ struct ExploreView: View {
             Text(ExplorePrivacy.memoryOnlyDisclosure)
         }
         .font(.caption)
-        .foregroundStyle(Theme.ink.opacity(0.62))
+        .foregroundStyle(Theme.inkSoft)
         .fixedSize(horizontal: false, vertical: true)
     }
 

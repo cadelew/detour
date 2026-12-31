@@ -1,17 +1,9 @@
 import SwiftUI
 import UIKit
 
-struct JournalBackground: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .background(Theme.canvas.ignoresSafeArea())
-            .tint(Theme.forest)
-    }
-}
-
 extension View {
     func journalScreen() -> some View {
-        modifier(JournalBackground())
+        modifier(TabPage())
     }
 }
 
@@ -28,19 +20,13 @@ struct HighlighterHeadline: View {
                 if !prefix.isEmpty {
                     Text(prefix)
                 }
-                Text(highlight)
-                    .background(alignment: .bottom) {
-                        Theme.lime
-                            .frame(height: 12)
-                            .offset(y: 2)
-                            .padding(.horizontal, -3)
-                    }
+                LimeHighlight(text: highlight)
                 if !trailing.isEmpty {
                     Text(trailing)
                 }
             }
         }
-        .font(.system(.largeTitle, design: .serif))
+        .font(Theme.title(.largeTitle))
         .foregroundStyle(Theme.ink)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
@@ -58,46 +44,20 @@ struct JournalMasthead: View {
             Text(kicker.uppercased())
                 .font(.caption.weight(.semibold))
                 .tracking(1.4)
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
             Text(title)
-                .font(.system(.largeTitle, design: .serif))
+                .font(Theme.title(.largeTitle))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.body)
-                    .foregroundStyle(Theme.ink.opacity(0.78))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct CategoryPhoto: View {
-    var category: String
-    var fallbackHero: Bool = false
-
-    var body: some View {
-        Image(fallbackHero ? "DetourHero" : Theme.photoName(for: category))
-            .resizable()
-            .scaledToFill()
-    }
-}
-
-struct PhotoScrim: View {
-    var body: some View {
-        LinearGradient(
-            colors: [
-                Color.black.opacity(0.08),
-                Color.black.opacity(0.28),
-                Color.black.opacity(0.78)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .accessibilityHidden(true)
     }
 }
 
@@ -107,7 +67,7 @@ struct LimeCircleCTA: View {
     var body: some View {
         Image(systemName: "arrow.right")
             .font(.headline.weight(.bold))
-            .foregroundStyle(Theme.forest)
+            .foregroundStyle(Theme.plum)
             .frame(width: Theme.target, height: Theme.target)
             .background(Theme.lime)
             .clipShape(Circle())
@@ -115,54 +75,44 @@ struct LimeCircleCTA: View {
     }
 }
 
-struct QuestPhotoHero: View {
+/// The big quest card: a drawing on top, the details on paper underneath.
+struct QuestHero: View {
     var quest: Quest
-    var photoName: String = ""
-    var height: CGFloat = 292
+    var height: CGFloat = 190
+    /// False on the quest's own page, where the title is already on screen and there is nothing to open.
+    var opens = true
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Image(photoName.isEmpty ? Theme.photoName(for: quest.category) : photoName)
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity)
+        VStack(alignment: .leading, spacing: 12) {
+            CategoryArt(category: quest.category)
                 .frame(height: height)
-                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius - 4, style: .continuous))
 
-            PhotoScrim()
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("QUEST")
-                    .font(.caption.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Theme.lime)
-                    .clipShape(Capsule())
-
-                Text(quest.title)
-                    .font(.system(.title, design: .serif))
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
-
-                HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if opens {
+                        Text(quest.title)
+                            .font(Theme.title(.title2))
+                            .foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(heroMeta)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.94))
-                    Spacer(minLength: 8)
-                    LimeCircleCTA(label: "Open \(quest.title)")
+                        .foregroundStyle(Theme.inkSoft)
                 }
+                Spacer(minLength: 8)
+                if opens { LimeCircleCTA(label: "Open \(quest.title)") }
             }
-            .padding(16)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 4)
         }
+        .padding(10)
         .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
+        .background(.white, in: RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(quest.title), \(heroMeta)")
-        .accessibilityHint("Opens quest details")
+        .accessibilityHint(opens ? "Opens quest details" : "")
     }
 
     private var heroMeta: String {
@@ -179,11 +129,8 @@ struct CompactQuestRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(Theme.photoName(for: quest.category))
-                .resizable()
-                .scaledToFill()
+            CategoryArt(category: quest.category)
                 .frame(width: 56, height: 56)
-                .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
 
@@ -194,22 +141,21 @@ struct CompactQuestRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(PersonalFormatting.questMeta(quest).joined(separator: "  ·  "))
                     .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
+                    .foregroundStyle(Theme.inkSoft)
             }
 
             Spacer(minLength: 8)
 
             Text(PersonalFormatting.plusXP(quest.xp))
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
 
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.ink.opacity(0.35))
                 .accessibilityHidden(true)
         }
-        .padding(.vertical, 8)
-        .frame(minHeight: Theme.target)
+        .paperCard(padding: 10)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(quest.title), \(PersonalFormatting.xp(quest.xp))")
         .accessibilityHint("Opens quest details")
@@ -227,37 +173,14 @@ struct LimeButton: View {
             HStack(spacing: 8) {
                 if busy {
                     ProgressView()
-                        .tint(Theme.forest)
+                        .tint(Theme.ink)
                 }
                 Text(title)
-                    .font(.headline)
             }
-            .foregroundStyle(Theme.forest)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(enabled ? Theme.lime : Theme.lime.opacity(0.45))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .buttonFace(enabled ? Theme.lime : .white.opacity(0.5), text: enabled ? Theme.ink : Theme.inkSoft)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
         .disabled(!enabled || busy)
-        .accessibilityLabel(title)
-    }
-}
-
-struct ForestButton: View {
-    var title: String
-    var role: ButtonRole? = nil
-    var action: () -> Void
-
-    var body: some View {
-        Button(role: role, action: action) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(Theme.canvas)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Theme.forest)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
         .accessibilityLabel(title)
     }
 }
@@ -267,18 +190,8 @@ struct QuietButton: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(Theme.forest)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.forest, lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        Button(title, action: action)
+            .buttonStyle(SecondaryButtonStyle())
     }
 }
 
@@ -291,17 +204,13 @@ struct JournalChip: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? Theme.forest : Theme.ink)
+                .foregroundStyle(selected ? Theme.plum : Theme.ink)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)
-                .background(selected ? Theme.lime : Theme.canvas)
-                .overlay(
-                    Capsule()
-                        .stroke(Theme.forest.opacity(selected ? 0 : 0.22), lineWidth: 1)
-                )
+                .background(selected ? Theme.lime : .white)
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityLabel(title)
     }
@@ -316,24 +225,17 @@ struct StatusPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title)
-                .font(.system(.title2, design: .serif))
+                .font(Theme.title(.title2))
                 .foregroundStyle(Theme.ink)
             Text(message)
                 .font(.body)
-                .foregroundStyle(Theme.ink.opacity(0.8))
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
             if let retry, let retryTitle {
                 LimeButton(title: retryTitle, action: retry)
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.canvas)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.forest.opacity(0.18), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .paperCard()
     }
 }
 
@@ -343,10 +245,10 @@ struct LoadingPanel: View {
     var body: some View {
         VStack(spacing: 16) {
             ProgressView()
-                .tint(Theme.forest)
+                .tint(Theme.plum)
             Text(label)
                 .font(.body)
-                .foregroundStyle(Theme.ink.opacity(0.75))
+                .foregroundStyle(Theme.inkSoft)
         }
         .frame(maxWidth: .infinity, minHeight: 160)
         .accessibilityElement(children: .combine)
@@ -360,7 +262,7 @@ struct MetaRow: View {
     var body: some View {
         Text(items.filter { !$0.isEmpty }.joined(separator: "  ·  "))
             .font(.subheadline)
-            .foregroundStyle(Theme.ink.opacity(0.78))
+            .foregroundStyle(Theme.inkSoft)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -383,8 +285,8 @@ struct ErrorText: View {
             .foregroundStyle(Theme.ink)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.lime.opacity(0.35))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.sun, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .onAppear { Haptics.failure() }
             .accessibilityLabel("Error: \(message)")
     }
 }
@@ -395,35 +297,20 @@ struct MemoryMosaicTile: View {
     var height: CGFloat
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(Theme.photoName(for: memory.category))
-                        .resizable()
-                        .scaledToFill()
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .clipped()
-
-            PhotoScrim()
-
+        HungPicture(category: memory.category, image: image, height: height, tilt: tilt) {
             Text(memory.title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .lineLimit(2)
-                .padding(10)
+                .font(Theme.title(.caption))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.leading)
+                .lineLimit(2, reservesSpace: true)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(memory.title), \(memory.place)")
         .accessibilityHint("Opens this memory")
+    }
+
+    /// Crooked, but always the same amount for the same memory.
+    private var tilt: Double {
+        Double(memory.id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 5 - 2) * 0.9
     }
 }

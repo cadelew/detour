@@ -46,7 +46,7 @@ struct DenLayout: Equatable {
 
     /// Yours, and not yet slapped on the wall from this phone.
     var hand: [String] = []
-    /// Lore ID to the member whose goblin is holding it up for your vote.
+    /// Lore ID to the member whose alien is holding it up for your vote.
     var held: [String: String] = [:]
     var wall: [String] = []
 
@@ -87,7 +87,7 @@ struct DenRoomStore {
     }
 }
 
-/// The den's moving parts: goblins, photos, energy. Runs in fixed steps on a 390×844 stage.
+/// The den's moving parts: aliens, photos, energy. Runs in fixed steps on a 390×844 stage.
 @MainActor
 final class DenStage {
     static let size = CGSize(width: 390, height: 844)
@@ -98,7 +98,7 @@ final class DenStage {
     final class Actor {
         let id: String
         let handle: String
-        let look: GoblinLook
+        let look: AlienLook
         let scale: CGFloat
         let floor: CGFloat
         var x: CGFloat, y: CGFloat, vx: CGFloat = 0, vy: CGFloat = 0
@@ -109,21 +109,21 @@ final class DenStage {
         var goal: CGFloat?
         var hurrying = false, cheers = 0
         var think = Double.random(in: 1.5...5), blink = Double.random(in: 1...4)
-        var pose: GoblinPose
-        var mood: GoblinMouth?, moodLeft = 0.0
+        var pose: AlienPose
+        var mood: AlienMouth?, moodLeft = 0.0
         var pokes = 0, pokeLeft = 0.0
         var speech = "", speechLeft = 0.0
 
         var height: CGFloat { look.height * scale }
         var width: CGFloat { look.width * scale }
 
-        init(id: String, handle: String, look: GoblinLook, x: CGFloat, floor: CGFloat, scale: CGFloat) {
+        init(id: String, handle: String, look: AlienLook, x: CGFloat, floor: CGFloat, scale: CGFloat) {
             (self.id, self.handle, self.look, self.x, self.floor, self.scale) = (id, handle, look, x, floor, scale)
             y = floor
-            pose = GoblinPose(lid: look.restingLid, mouth: look.restingMouth)
+            pose = AlienPose(lid: look.restingLid, mouth: look.restingMouth)
         }
 
-        func feel(_ mouth: GoblinMouth, _ seconds: Double) { mood = mouth; moodLeft = seconds }
+        func feel(_ mouth: AlienMouth, _ seconds: Double) { mood = mouth; moodLeft = seconds }
         func say(_ line: String, _ seconds: Double = 1.4) { speech = line; speechLeft = seconds }
         func jump(_ speed: CGFloat, across: CGFloat = 0) { vy = -speed; vx = across; airborne = true; seated = false; squashV += 5 }
     }
@@ -156,6 +156,7 @@ final class DenStage {
     struct Plank { var at: CGPoint, angle: CGFloat, v = CGPoint.zero, spin: CGFloat = 0, falling = false }
 
     private(set) var actors: [Actor] = []
+    private var castLooks: [Companion?] = []
     private(set) var photos: [Photo] = []
     private(set) var things: [Thing] = []
     private(set) var bits: [Bit] = []
@@ -201,12 +202,16 @@ final class DenStage {
 
     // MARK: Data in
 
-    func update(den: Den, members: [Member], userId: String, celebrate: Bool, store: DenRoomStore) {
+    func update(den: Den, members: [Member], userId: String, celebrate: Bool, store: DenRoomStore, companion: Companion? = nil) {
         let first = self.den == nil
         self.den = den
         self.store = store
         let cast = Array(members.prefix(5))
-        if actors.map(\.id) != cast.map(\.id) { castActors(cast) }
+        let looks = cast.map { $0.id == userId ? companion : $0.alien }
+        if actors.map(\.id) != cast.map(\.id) || castLooks != looks {
+            castLooks = looks
+            castActors(cast, companions: looks)
+        }
         let layout = DenLayout(den: den, members: cast.map(\.id), userId: userId, hung: store.hung)
         let byId = Dictionary(uniqueKeysWithValues: den.lore.map { ($0.id, $0) })
 
@@ -260,15 +265,16 @@ final class DenStage {
         }
     }
 
-    private func castActors(_ members: [Member]) {
+    private func castActors(_ members: [Member], companions: [Companion?]) {
         let scale: CGFloat = members.count > 3 ? 0.78 : 1
         let floors: [CGFloat] = [694, 682, 664, 676, 690]
         let step = 340 / CGFloat(max(1, members.count))
         for photo in photos { if case .held = photo.place { photo.place = .wall; photo.to = Self.onWall(photo.at); photo.at = photo.to } }
         actors = members.enumerated().map { index, member in
-            var look = Goblin.forMember(at: index).look
+            var look = Alien.forMember(at: index).look
             if index == 3 { look.color = Color(denHex: 0x8CC476); look.shade = Color(denHex: 0x73AD5D) }
             if index == 4 { look.color = Color(denHex: 0xEE9CC4); look.shade = Color(denHex: 0xDB7FAD) }
+            if let companion = companions[index] { look = companion.look }
             return Actor(id: member.id, handle: member.handle, look: look, x: 25 + step * (CGFloat(index) + 0.5), floor: floors[index], scale: scale)
         }
     }
@@ -883,7 +889,7 @@ final class DenStage {
             context.translateBy(x: 0, y: actor.height / 2)
         }
         context.scaleBy(x: actor.scale / sqrt(tall), y: actor.scale * tall)
-        DenDrawing.goblin(actor.look, pose: actor.pose, in: context)
+        DenDrawing.alien(actor.look, pose: actor.pose, in: context)
         if !actor.airborne, actor.grip == nil, !actor.seated {
             var name = base
             name.opacity = 0.9

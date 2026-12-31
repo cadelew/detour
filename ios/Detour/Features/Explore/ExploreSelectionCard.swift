@@ -5,17 +5,14 @@ struct ExploreSelectionCard: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(Theme.photoName(for: match.quest.category))
-                .resizable()
-                .scaledToFill()
+            CategoryArt(category: match.quest.category)
                 .frame(width: 72, height: 72)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(match.quest.title)
-                    .font(.system(.headline, design: .serif))
+                    .font(Theme.title(.headline))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
@@ -23,14 +20,14 @@ struct ExploreSelectionCard: View {
                     Text(PersonalFormatting.plusXP(match.quest.xp))
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.ink.opacity(0.72))
+                .foregroundStyle(Theme.inkSoft)
                 Text(match.place.name)
                     .font(.caption)
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(ExplorePrivacy.fitCopy(match.fit))
                     .font(.caption2)
-                    .foregroundStyle(Theme.ink.opacity(0.68))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -39,9 +36,8 @@ struct ExploreSelectionCard: View {
             LimeCircleCTA(label: "Open portable quest \(match.quest.title)")
         }
         .padding(12)
-        .background(Color.white.opacity(0.94))
+        .background(.white)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Theme.ink.opacity(0.12), radius: 16, y: 6)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint("Opens the portable quest, not a saved destination")

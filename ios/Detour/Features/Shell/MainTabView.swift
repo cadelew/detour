@@ -38,39 +38,45 @@ struct MainTabView: View {
     @State private var tab: DetourTab = .home
     @State private var showSettings = false
     @State private var hidesTabBar = false
+    @State private var tabBarHeight: CGFloat = 0
 
     var body: some View {
         TabView(selection: $tab) {
-            tabRoot { TodayView() }
+            tabRoot(Theme.sage) { TodayView() }
                 .tag(DetourTab.home)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot { ExploreView() }
+            tabRoot(Theme.sky) { ExploreView() }
                 .tag(DetourTab.explore)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot { CrewView() }
+            tabRoot(Theme.peach) { CrewView() }
                 .tag(DetourTab.crew)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot { MemoriesView() }
+            tabRoot(Theme.lavender) { MemoriesView() }
                 .tag(DetourTab.memories)
                 .toolbar(.hidden, for: .tabBar)
         }
-        .tint(Theme.forest)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !hidesTabBar { DetourTabBar(selection: $tab) }
+        .tint(Theme.plum)
+        .environment(\.tabBarHeight, hidesTabBar ? 0 : tabBarHeight)
+        .overlay(alignment: .bottom) {
+            if !hidesTabBar {
+                DetourTabBar(selection: $tab)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
+            }
         }
         .onPreferenceChange(HidesDetourTabBar.self) { hidesTabBar = $0 }
         .environment(app.calendarAvailability)
         .sheet(isPresented: $showSettings) {
             SettingsSheet()
+                .environment(\.wall, Theme.sky)
                 .environment(app)
                 .environment(app.calendarAvailability)
         }
     }
 
-    private func tabRoot<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    private func tabRoot<Content: View>(_ wall: Color, @ViewBuilder content: () -> Content) -> some View {
         NavigationStack {
             content()
                 .toolbar {
@@ -82,6 +88,7 @@ struct MainTabView: View {
                 }
                 .toolbarBackground(.hidden, for: .navigationBar)
         }
+        .environment(\.wall, wall)
     }
 
     private var initials: String {
@@ -103,16 +110,16 @@ struct DetourTabBar: View {
                     VStack(spacing: 4) {
                         Image(systemName: tab.symbol)
                             .font(.system(size: 18, weight: .semibold))
-                            .frame(width: 44, height: 28)
+                            .frame(width: 56, height: 30)
                             .background(selection == tab ? Theme.lime : Color.clear)
                             .clipShape(Capsule())
                         Text(tab.title)
-                            .font(Theme.body(.caption2).weight(.semibold))
+                            .font(Theme.body(.caption2).weight(.bold))
                     }
-                    .foregroundStyle(selection == tab ? Theme.forest : Theme.inkSoft)
+                    .foregroundStyle(selection == tab ? Theme.plum : Theme.inkSoft)
                     .frame(maxWidth: .infinity, minHeight: Theme.target)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SquishButtonStyle())
                 .accessibilityIdentifier("tab-\(tab.rawValue)")
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(selection == tab ? [.isSelected, .isButton] : .isButton)
@@ -121,11 +128,10 @@ struct DetourTabBar: View {
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 6)
-        .background(Theme.canvas.opacity(0.96))
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Theme.divider)
-                .frame(height: 1)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous)
+                .fill(.white)
+                .ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tab bar")

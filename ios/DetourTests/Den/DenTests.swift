@@ -148,7 +148,7 @@ final class DenTests: XCTestCase {
     }
 
     @MainActor
-    func testVotedPhotoMovesFromGoblinToWall() throws {
+    func testVotedPhotoMovesFromAlienToWall() throws {
         let store = try roomStore(), stage = DenStage(), crew = [member("me"), member("sam")]
         stage.update(den: den(energy: 20, lore: [lore("a", by: "sam")]), members: crew, userId: "me", celebrate: false, store: store)
         run(stage, 0.5)
@@ -183,7 +183,7 @@ final class DenTests: XCTestCase {
     }
 
     @MainActor
-    func testThrownGoblinsStayInTheRoom() throws {
+    func testThrownAliensStayInTheRoom() throws {
         let store = try roomStore(), stage = DenStage()
         let crew = ["me", "sam", "jo", "alex", "kim", "lee"].map(member)
         stage.update(den: den(energy: 0), members: crew, userId: "me", celebrate: false, store: store)

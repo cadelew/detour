@@ -32,9 +32,7 @@ final class OnboardingFlowUITests: XCTestCase {
 
     func testBackKeepsAnswers() throws {
         let app = launchApp()
-        tapNext(app)
-        XCTAssertTrue(app.textFields["story-first-name"].waitForExistence(timeout: 4))
-        tapNext(app)
+        landAndName(app)
         let scroll = app.buttons["story-scroll-threeToFour"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 4))
         scroll.tap()
@@ -126,9 +124,7 @@ final class OnboardingFlowUITests: XCTestCase {
     }
 
     private func completeStory(_ app: XCUIApplication) {
-        tapNext(app)
-        XCTAssertTrue(app.textFields["story-first-name"].waitForExistence(timeout: 4))
-        tapNext(app)
+        landAndName(app)
         let scroll = app.buttons["story-scroll-oneToTwo"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 4))
         scroll.tap()
@@ -159,6 +155,7 @@ final class OnboardingFlowUITests: XCTestCase {
         let minutes = app.buttons["story-minutes-60"]
         XCTAssertTrue(minutes.waitForExistence(timeout: 4))
         tapNext(app)
+        takeTinyDetourAndPromise(app)
         XCTAssertTrue(app.descendants(matching: .any)["sample-quest-preview"].waitForExistence(timeout: 6))
         let takeDetour = app.buttons["welcome-guided"]
         XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
@@ -167,6 +164,12 @@ final class OnboardingFlowUITests: XCTestCase {
     }
 
     private func advanceReplayToLaunch(_ app: XCUIApplication) {
+        tapNext(app)
+        // The alien from the first run is back, already landed and named.
+        XCTAssertTrue(app.staticTexts["It's an alien! It's never seen Earth."].waitForExistence(timeout: 4))
+        tapNext(app)
+        XCTAssertEqual(app.textFields["story-alien-name"].value as? String, "Pip")
+        tapNext(app)
         tapNext(app)
         tapNext(app)
         let scroll = app.buttons["story-scroll-oneToTwo"]
@@ -185,6 +188,53 @@ final class OnboardingFlowUITests: XCTestCase {
         tapNext(app)
         tapNext(app)
         tapNext(app)
+        tapNext(app)
+        takeTinyDetourAndPromise(app)
+    }
+
+    /// Knocks on the ship, calls the alien Pip, leaves the first name blank and accepts the visitor pass.
+    private func landAndName(_ app: XCUIApplication) {
+        tapNext(app)
+        let ship = app.buttons["story-ship"]
+        XCTAssertTrue(ship.waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Knock on the hatch."].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["story-next"].isEnabled)
+        for _ in 0..<5 { ship.tap() }
+        XCTAssertTrue(app.staticTexts["It's an alien! It's never seen Earth."].waitForExistence(timeout: 4))
+        tapNext(app)
+        let alienName = app.textFields["story-alien-name"]
+        XCTAssertTrue(alienName.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["story-next"].isEnabled)
+        alienName.tap()
+        alienName.typeText("Pip")
+        tapNext(app)
+        XCTAssertTrue(app.staticTexts["And what should Pip call you?"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.textFields["story-first-name"].exists)
+        tapNext(app)
+        XCTAssertTrue(app.staticTexts["You're its guide now."].waitForExistence(timeout: 4))
+        tapNext(app)
+    }
+
+    private func takeTinyDetourAndPromise(_ app: XCUIApplication) {
+        let look = app.buttons["story-look"]
+        XCTAssertTrue(look.waitForExistence(timeout: 4))
+        look.tap()
+        app.buttons["story-found"].tap()
+        let cup = app.buttons["story-find-cup"]
+        XCTAssertTrue(cup.waitForExistence(timeout: 4))
+        cup.tap()
+        tapNext(app)
+        XCTAssertTrue(app.staticTexts["A cup! Pip wants to live in it."].waitForExistence(timeout: 4))
+        tapNext(app)
+        let pace = app.buttons["story-pace-weekly"]
+        XCTAssertTrue(pace.waitForExistence(timeout: 4))
+        pace.tap()
+        tapNext(app)
+        let pledge = app.buttons["story-pledge"]
+        XCTAssertTrue(pledge.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["story-next"].isEnabled)
+        pledge.press(forDuration: 2.2)
+        XCTAssertTrue(app.staticTexts["No take-backs."].waitForExistence(timeout: 4))
         tapNext(app)
     }
 

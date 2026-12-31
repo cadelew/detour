@@ -24,25 +24,9 @@ struct MemoryDetailView: View {
                     subtitle: "\(memory.place) · \(PersonalFormatting.day(memory.completedAt))"
                 )
 
-                ZStack(alignment: .bottomLeading) {
-                    Group {
-                        if let preview {
-                            Image(uiImage: preview)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            Image(Theme.photoName(for: memory.category))
-                                .resizable()
-                                .scaledToFill()
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 240)
-                    .clipped()
-                    PhotoScrim()
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
-                .accessibilityLabel(preview == nil ? "Category photo for \(memory.title)" : "Private photo for \(memory.title)")
+                HungPicture(category: memory.category, image: preview, height: 260, tilt: -1.2) { EmptyView() }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(preview == nil ? "Category drawing for \(memory.title)" : "Private photo for \(memory.title)")
 
                 VStack(alignment: .leading, spacing: 12) {
                     fact("Completed", PersonalFormatting.clock(memory.completedAt))
@@ -52,10 +36,7 @@ struct MemoryDetailView: View {
                     fact("Method", memory.method == "self" ? "Self-confirm" : memory.method)
                 }
                 .padding(16)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.forest.opacity(0.16), lineWidth: 1)
-                )
+                .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
 
                 HangInDenSection(memory: memory, photo: preview)
 
@@ -84,25 +65,21 @@ struct MemoryDetailView: View {
     private var photoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Private photo")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             Text("Stored only for this account on this device unless you hang it in a den. Replacing or removing it here does not change a photo already in a den.")
                 .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.72))
+                .foregroundStyle(Theme.inkSoft)
 
             if preview == nil {
                 Text("No photo attached. The image above is category art, not a saved memory photo.")
                     .font(.body)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
+                    .foregroundStyle(Theme.inkSoft)
             }
 
             PhotosPicker(selection: $pickerItem, matching: .images) {
                 Text(preview == nil ? "Add a private photo" : "Replace photo")
-                    .font(.headline)
-                    .foregroundStyle(Theme.forest)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .buttonFace()
             }
             .disabled(savingPhoto)
 
@@ -115,7 +92,7 @@ struct MemoryDetailView: View {
             if savingPhoto {
                 Text("Saving photo on this device…")
                     .font(.footnote)
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
             }
 
             if let photoError {
@@ -133,7 +110,7 @@ struct MemoryDetailView: View {
         HStack {
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(Theme.ink.opacity(0.7))
+                .foregroundStyle(Theme.inkSoft)
             Spacer()
             Text(value)
                 .font(.body.weight(.semibold))

@@ -110,6 +110,7 @@ struct LoreDetailView: View {
         defer { working = false }
         do {
             let den = try await action()
+            Haptics.success()
             onChange(den)
             guard let updated = den.lore.first(where: { $0.id == lore.id }) else {
                 dismiss()
@@ -118,6 +119,7 @@ struct LoreDetailView: View {
             withAnimation(.spring(duration: 0.4, bounce: 0.4)) { lore = updated }
         } catch {
             let failure = CrewFailure.from(error)
+            Haptics.failure()
             errorMessage = failure == .notFound ? "This lore was already taken down." : failure.message
         }
     }

@@ -16,6 +16,7 @@ final class AppModel {
     let calendarAvailability: CalendarAvailability
     private let completionStore: OnboardingCompletionStore
     private let firstNameStore: FirstNameStore
+    private let companionStore: CompanionStore
 
     private(set) var userId: String = ""
     private(set) var profile: Profile = .defaults
@@ -34,6 +35,13 @@ final class AppModel {
     var pendingHandleEdit = false
     private(set) var hasCompletedOnboarding = false
     private(set) var savedFirstName = ""
+    /// The alien that arrived on this phone, if one has.
+    private(set) var companion: Companion?
+    /// Your account already had an alien, and it replaced the one that just landed here.
+    private(set) var reunited = false
+    private var companionUpload: Task<Void, Never>?
+    private(set) var metAliens: Set<String> = []
+    private let defaults: UserDefaults
 
     var isSignedIn: Bool { phase == .ready || phase == .onboarding }
     var needsOnboarding: Bool { phase == .onboarding }
@@ -45,17 +53,22 @@ final class AppModel {
         defaults: UserDefaults = .standard
     ) {
         self.api = api
+        self.defaults = defaults
         self.calendarAvailability = calendarAvailability ?? CalendarAvailability()
         self.completionStore = OnboardingCompletionStore(defaults: defaults)
         self.firstNameStore = FirstNameStore(defaults: defaults)
+        self.companionStore = CompanionStore(defaults: defaults)
         self.hasCompletedOnboarding = completionStore.isCompleted
         self.savedFirstName = firstNameStore.firstName
+        self.companion = companionStore.companion
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-DetourResetOnboarding") {
             completionStore.clear()
             firstNameStore.clear()
+            companionStore.clear()
             hasCompletedOnboarding = false
             savedFirstName = ""
+            companion = nil
         }
         #endif
         api.setUnauthorizedHandler { [weak self] in
@@ -162,6 +175,7 @@ final class AppModel {
         onboardingDraft = OnboardingDraft.from(profile: profile, route: route)
         onboardingDraft.persona = persona ?? .alex
         onboardingDraft.firstName = savedFirstName
+        reuniteWithCompanion()
         replayRoute = route
         pendingHandleEdit = false
         lastError = nil
@@ -179,11 +193,67 @@ final class AppModel {
     func prepareIntroReplay() {
         onboardingDraft = .fresh(route: .guided)
         onboardingDraft.firstName = savedFirstName
+        reuniteWithCompanion()
     }
 
-    /// Writes the first name as soon as the story ends, including a returning sign-in that skips profile save.
-    func rememberFirstName() {
+    /// An alien lands once. Seeing the intro again brings back the same one.
+    private func reuniteWithCompanion() {
+        guard let companion else { return }
+        onboardingDraft.companion = companion
+        onboardingDraft.arrived = true
+    }
+
+    func renameCompanion(_ name: String) {
+        guard var renamed = companion else { return }
+        renamed.name = name
+        guard !renamed.trimmedName.isEmpty else { return }
+        companion = companionStore.save(renamed)
+        uploadCompanion(after: .seconds(0.6))
+    }
+
+    /// Sends your alien to your account, where crewmates' phones find it. Waits out fast typing.
+    /// If it fails, the change stays marked and goes up at the next sign-in.
+    private func uploadCompanion(after delay: Duration = .zero) {
+        companionUpload?.cancel()
+        guard isSignedIn, let sending = companion, companionStore.unsynced else { return }
+        let sender = userId
+        companionUpload = Task {
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, userId == sender else { return }
+            let saved: Companion? = try? await api.send("PUT", "/me/alien", body: sending)
+            guard saved != nil, userId == sender, companion == sending else { return }
+            companionStore.markSynced()
+        }
+    }
+
+    /// Crewmates whose alien hasn't been introduced yet.
+    func strangers(in members: [Member]) -> [Member] {
+        MetAliensStore.strangers(in: members, met: metAliens, userId: userId)
+    }
+
+    func meetAliens(_ ids: [String]) {
+        let store = MetAliensStore(defaults: defaults, userId: userId)
+        store.meet(ids)
+        metAliens = store.met
+    }
+
+    private func settleCompanion(account: Companion?) {
+        let landed = companion
+        let landedHere = companionStore.owner == nil
+        let settled = companionStore.settle(for: userId, account: account)
+        reunited = landedHere && landed != nil && landed != settled
+        companion = settled
+        uploadCompanion()
+    }
+
+    /// Writes the first name and alien as soon as the story ends, including a returning sign-in that skips profile save.
+    func rememberIntro() {
         persistFirstName()
+        let saved = companionStore.save(onboardingDraft.companion)
+        companion = saved
+        onboardingDraft.companion = saved
+        onboardingDraft.arrived = true
+        uploadCompanion()
     }
 
     func invalidate() {
@@ -230,11 +300,14 @@ final class AppModel {
         } catch {
             cleanupWarning = "Account deleted, but local photos could not be removed. \(error.localizedDescription)"
         }
+        MetAliensStore(defaults: defaults, userId: deletingUserId).clear()
         clearLocalSession(keepError: false)
         completionStore.clear()
         firstNameStore.clear()
+        companionStore.clear()
         hasCompletedOnboarding = false
         savedFirstName = ""
+        companion = nil
         phase = .signedOut
     }
 
@@ -290,6 +363,8 @@ final class AppModel {
             profile = .defaults
             phase = .onboarding
         }
+        settleCompanion(account: me.alien)
+        metAliens = MetAliensStore(defaults: defaults, userId: me.id).met
         lastError = nil
     }
 
@@ -301,6 +376,8 @@ final class AppModel {
 
     private func clearLocalSession(keepError: Bool) {
         api.setToken(nil)
+        companionUpload?.cancel()
+        reunited = false
         userId = ""
         profile = .defaults
         persona = nil

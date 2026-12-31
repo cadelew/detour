@@ -20,6 +20,7 @@ struct WelcomeFlowView: View {
                 if app.hasCompletedOnboarding && !seeingIntro {
                     StoryReturningView(
                         firstName: app.savedFirstName,
+                        companion: app.companion,
                         onTakeDetour: { stage = .login },
                         onSeeIntro: {
                             app.prepareIntroReplay()
@@ -34,7 +35,7 @@ struct WelcomeFlowView: View {
                         isReplay: false,
                         isSaving: false,
                         onFinished: {
-                            app.rememberFirstName()
+                            app.rememberIntro()
                             storyProgress = StoryPage.launch.progress
                             stage = .login
                         },
@@ -56,7 +57,7 @@ struct WelcomeFlowView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: stage)
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(WallView())
         .onAppear {
             if app.onboardingDraft.route != .guided {
                 app.onboardingDraft = .fresh(route: .guided)
@@ -98,10 +99,10 @@ struct QuickOnboardingView: View {
                         ForEach(Profile.minuteChoices, id: \.self) { minutes in
                             Button("\(minutes)m") { draft.minutes = minutes }
                                 .font(Theme.body(.subheadline).weight(.semibold))
-                                .foregroundStyle(draft.minutes == minutes ? Theme.forest : Theme.ink)
+                                .foregroundStyle(draft.minutes == minutes ? Theme.plum : Theme.ink)
                                 .frame(maxWidth: .infinity, minHeight: Theme.target)
-                                .background(draft.minutes == minutes ? Theme.lime : Theme.canvasMuted)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(draft.minutes == minutes ? Theme.lime : Color.white)
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                         }
                     }
                     Button("Continue", action: onContinue)
@@ -112,7 +113,7 @@ struct QuickOnboardingView: View {
                 .padding(Theme.margin)
             }
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(WallView())
     }
 }
 
@@ -148,7 +149,7 @@ struct OnboardingCompletionView: View {
                 } else {
                     if saving {
                         ProgressView("Saving your preferences…")
-                            .tint(Theme.forest)
+                            .tint(Theme.plum)
                     }
                     Button(saving ? "Saving…" : "Try saving again") {
                         Task { await save(handle: nil) }
@@ -165,7 +166,7 @@ struct OnboardingCompletionView: View {
             }
             .padding(Theme.margin)
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(WallView())
         .task {
             handleDraft = app.onboardingDraft.handle.isEmpty
                 ? (app.persona?.suggestedHandle ?? "alex")
@@ -204,7 +205,7 @@ struct ReplayOnboardingView: View {
                 HStack {
                     Button("Cancel") { app.cancelReplay() }
                         .font(Theme.body(.headline))
-                        .foregroundStyle(Theme.forest)
+                        .foregroundStyle(Theme.plum)
                         .frame(minHeight: Theme.target)
                         .accessibilityIdentifier("replay-cancel")
                     Spacer()
@@ -225,7 +226,7 @@ struct ReplayOnboardingView: View {
                     isReplay: true,
                     isSaving: saving,
                     onFinished: {
-                        app.rememberFirstName()
+                        app.rememberIntro()
                         Task { await save() }
                     },
                     onCancelReplay: { app.cancelReplay() }
@@ -237,10 +238,10 @@ struct ReplayOnboardingView: View {
                     .padding(Theme.margin)
             }
             if saving {
-                ProgressView().tint(Theme.forest).padding(.bottom, Theme.margin)
+                ProgressView().tint(Theme.plum).padding(.bottom, Theme.margin)
             }
         }
-        .background(Theme.canvas.ignoresSafeArea())
+        .background(WallView())
     }
 
     private func save() async {
@@ -321,10 +322,10 @@ struct ProfileForm: View {
                             draft.minutes = minutes
                         }
                         .font(Theme.body(.subheadline).weight(.semibold))
-                        .foregroundStyle(draft.minutes == minutes ? Theme.forest : Theme.ink)
+                        .foregroundStyle(draft.minutes == minutes ? Theme.plum : Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: Theme.target)
-                        .background(draft.minutes == minutes ? Theme.lime : Theme.canvasMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(draft.minutes == minutes ? Theme.lime : Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                         .accessibilityLabel("\(minutes) minutes")
                         .accessibilityAddTraits(draft.minutes == minutes ? .isSelected : [])
                     }
@@ -344,7 +345,8 @@ struct ProfileForm: View {
                     in: 0...10_000,
                     step: 100
                 )
-                .tint(Theme.forest)
+                .tint(Theme.plum)
+                .sensoryFeedback(.selection, trigger: draft.budgetCents)
                 .accessibilityLabel("Budget")
                 .accessibilityValue(budgetLabel)
             }
@@ -362,7 +364,8 @@ struct ProfileForm: View {
                     in: 100...5_000,
                     step: 50
                 )
-                .tint(Theme.forest)
+                .tint(Theme.plum)
+                .sensoryFeedback(.selection, trigger: draft.radiusM)
                 .accessibilityLabel("Travel radius")
                 .accessibilityValue("\(draft.radiusM) meters")
             }
@@ -377,7 +380,7 @@ struct ProfileForm: View {
                         .foregroundStyle(Theme.inkSoft)
                 }
             }
-            .tint(Theme.forest)
+            .tint(Theme.plum)
             .frame(minHeight: Theme.target)
 
             if Profile.legacyOriginChoices.contains(draft.origin) {
@@ -412,22 +415,22 @@ struct ChoiceRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
                         .font(Theme.body(.headline))
-                        .foregroundStyle(Theme.forest)
+                        .foregroundStyle(Theme.plum)
                     Text(subtitle)
                         .font(Theme.body(.footnote))
                         .foregroundStyle(Theme.inkSoft)
                 }
                 Spacer()
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                     .accessibilityHidden(true)
             }
             .padding(Theme.margin)
             .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-            .background(selected ? Theme.lime.opacity(0.45) : Color.white.opacity(0.45))
+            .background(selected ? Theme.lime : Color.white)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }
@@ -472,10 +475,10 @@ struct FlexibleChipWrap: View {
             toggle(option)
         }
         .font(Theme.body(.subheadline).weight(.semibold))
-        .foregroundStyle(selected ? Theme.forest : Theme.ink)
+        .foregroundStyle(selected ? Theme.plum : Theme.ink)
         .padding(.horizontal, 12)
         .frame(minHeight: Theme.target)
-        .background(selected ? Theme.lime : Theme.canvasMuted)
+        .background(selected ? Theme.lime : Color.white)
         .clipShape(Capsule())
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(selected ? "Removes this interest" : "Adds this interest")

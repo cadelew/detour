@@ -47,15 +47,15 @@ struct CrewAvailabilityView: View {
     private var inferenceCard: some View {
         CrewCard {
             Text("Small groups can leak timing")
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Theme.forest)
+                .font(Theme.title(.headline))
+                .foregroundStyle(Theme.plum)
             CrewMutedText(text: "With a few people, a suggested slot can imply when others are free. Only share times you are willing for crewmates to infer.")
             Toggle(isOn: $understoodInference) {
                 Text("I understand overlap can imply someone else's free time")
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink)
             }
-            .tint(Theme.forest)
+            .tint(Theme.plum)
             .frame(minHeight: CrewChrome.target)
         }
     }
@@ -89,7 +89,7 @@ struct CrewAvailabilityView: View {
             CrewCard {
                 Text("Currently shared")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                 if let updatedAt = grant.updatedAt {
                     CrewMutedText(text: "Updated \(CrewDate.displayDateTime(updatedAt))")
                 }

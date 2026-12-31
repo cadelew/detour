@@ -7,16 +7,16 @@ extension Color {
 }
 
 enum DenPalette {
-    static let ink = Color(denHex: 0x2B2140)
+    static let ink = Theme.ink
     static let grape = Color(denHex: 0x6F5594)
-    static let sky = Color(denHex: 0xA8D0BB)
-    static let sun = Color(denHex: 0xF6D98C)
+    static let sky = Theme.sage
+    static let sun = Theme.sun
     static let coral = Color(denHex: 0xF7A596)
     static let lime = Theme.lime
-    static let stamp = Color(red: 201 / 255, green: 36 / 255, blue: 82 / 255)
+    static let stamp = Theme.berry
 
     static func title(_ style: Font.TextStyle) -> Font {
-        .system(style, design: .rounded).weight(.black)
+        Theme.title(style)
     }
 
     static func body(_ style: Font.TextStyle = .body) -> Font {
@@ -40,6 +40,7 @@ struct CartoonButtonStyle: ButtonStyle {
             .background(isEnabled ? fill : Color(white: 0.85), in: shape)
             .scaleEffect(x: configuration.isPressed ? 1.03 : 1, y: configuration.isPressed ? 0.92 : 1)
             .animation(.spring(duration: 0.25, bounce: 0.5), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, pressed in if pressed { Haptics.press() } }
             .contentShape(shape)
     }
 }
@@ -53,32 +54,30 @@ extension View {
     }
 }
 
-enum Goblin: String, CaseIterable {
-    case sunny = "GoblinSunny"
-    case oneEye = "GoblinOneEye"
-    case noodle = "GoblinNoodle"
+enum Alien: String, CaseIterable, Codable, Sendable {
+    case sunny = "sunny"
+    case oneEye = "oneEye"
+    case noodle = "noodle"
 
+    /// A stand-in for someone whose alien hasn't reached their account yet.
     /// Stable for everyone in the crew: the API lists members in the same order on every phone.
-    static func forMember(at index: Int) -> Goblin { allCases[index % allCases.count] }
-
-    static func forMember(_ userId: String, in members: [Member]) -> Goblin {
-        forMember(at: members.firstIndex { $0.id == userId } ?? 0)
-    }
+    static func forMember(at index: Int) -> Alien { allCases[index % allCases.count] }
 }
 
-/// A still goblin, for cards outside the den.
-struct GoblinView: View {
-    let goblin: Goblin
+/// A still alien, for cards outside the den.
+struct AlienView: View {
+    let alien: Alien
+    var coat = AlienCoat.original
 
     var body: some View {
         Canvas { context, size in
-            let look = goblin.look
+            let look = alien.look(coat)
             let scale = min(size.width / (look.width * 2 + 24), size.height / (look.height + 26))
             context.translateBy(x: size.width / 2, y: size.height - 4 * scale)
             context.scaleBy(x: scale, y: scale)
-            DenDrawing.goblin(look, pose: GoblinPose(lid: look.restingLid, mouth: look.restingMouth), in: context)
+            DenDrawing.alien(look, pose: AlienPose(lid: look.restingLid, mouth: look.restingMouth), in: context)
         }
-        .aspectRatio((goblin.look.width * 2 + 24) / (goblin.look.height + 26), contentMode: .fit)
+        .aspectRatio((alien.look.width * 2 + 24) / (alien.look.height + 26), contentMode: .fit)
         .accessibilityHidden(true)
     }
 }

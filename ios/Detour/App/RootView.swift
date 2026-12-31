@@ -25,6 +25,7 @@ struct RootView: View {
                 }
             }
         }
+        .fontDesign(.rounded)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: app.phase)
         .environment(app.calendarAvailability)
         .task {
@@ -41,20 +42,19 @@ struct RootView: View {
 }
 
 struct LaunchView: View {
+    @Environment(AppModel.self) private var app
+
     var body: some View {
         ZStack {
-            Image("DetourHero")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-            Theme.photoScrim.ignoresSafeArea()
+            WallView()
             VStack(spacing: Theme.rhythm * 2) {
-                DetourWordmark(size: .largeTitle, light: true)
+                AlienView(alien: app.companion?.alien ?? .sunny, coat: app.companion?.coat ?? .original).frame(width: 130)
+                DetourWordmark(size: .largeTitle)
                 Text("Opening a real local session.")
                     .font(Theme.body())
-                    .foregroundStyle(Theme.canvas)
+                    .foregroundStyle(Theme.inkSoft)
                 ProgressView()
-                    .tint(Theme.lime)
+                    .tint(Theme.ink)
                     .accessibilityLabel("Loading")
             }
         }

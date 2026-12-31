@@ -20,6 +20,8 @@ struct CrewHubView: View {
     @State private var confirmRevokeInvite: InviteInfo?
     @State private var safetyMember: Member?
     @State private var isWorking = false
+    @State private var onScreen = false
+    @State private var landing: CrewLanding?
 
     var body: some View {
         ScrollView {
@@ -32,7 +34,15 @@ struct CrewHubView: View {
         .navigationTitle(crew?.name ?? "Crew")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(showSpinner: false) }
-        .task(id: "\(app.userId)-\(app.revision)") { await load(showSpinner: crew == nil) }
+        .onAppear { onScreen = true }
+        .onDisappear { onScreen = false }
+        .task(id: "\(app.userId)-\(app.revision)") {
+            await load(showSpinner: crew == nil)
+            await discoverAliens()
+        }
+        .fullScreenCover(item: $landing) { landing in
+            AlienDiscoveryView(strangers: landing.strangers, companion: app.companion, onMeet: app.meetAliens) { self.landing = nil }
+        }
         .sheet(isPresented: $showInviteSheet) {
             if let createdInvite {
                 CrewInviteTokenSheet(invite: createdInvite) {
@@ -131,26 +141,22 @@ struct CrewHubView: View {
                 CrewCard {
                     ForEach(Array(crew.members.enumerated()), id: \.element.id) { index, member in
                         HStack(spacing: 12) {
-                            CrewInitialsAvatar(handle: member.handle, size: 40)
+                            CrewAvatar(member: member, members: crew.members, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.handle)
                                     .font(.body.weight(.semibold))
                                     .foregroundStyle(Theme.ink)
-                                if member.id == crew.ownerId {
-                                    Text("Host")
+                                if let line = memberLine(member, in: crew) {
+                                    Text(line)
                                         .font(.caption)
-                                        .foregroundStyle(Theme.ink.opacity(0.6))
-                                } else if member.id == app.userId {
-                                    Text("You")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.ink.opacity(0.6))
+                                        .foregroundStyle(Theme.inkSoft)
                                 }
                             }
                             Spacer()
                             if member.id != app.userId {
                                 Button("Safety") { safetyMember = member }
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.forest)
+                                    .foregroundStyle(Theme.plum)
                                     .frame(minWidth: CrewChrome.target, minHeight: CrewChrome.target)
                                     .accessibilityLabel("Report or block \(member.handle)")
                             }
@@ -162,6 +168,24 @@ struct CrewHubView: View {
                 }
             }
         }
+    }
+
+    private func memberLine(_ member: Member, in crew: Crew) -> String? {
+        let mine = member.id == app.userId
+        let role = member.id == crew.ownerId ? "Host" : mine ? "You" : nil
+        let guiding = (mine ? app.companion : app.strangers(in: [member]).isEmpty ? member.alien : nil).map { "Guiding \($0.name)" }
+        let parts = [role, guiding].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Introduces anyone whose alien you haven't met, once this screen has settled.
+    @MainActor
+    private func discoverAliens() async {
+        try? await Task.sleep(for: .seconds(0.6))
+        guard !Task.isCancelled, onScreen, landing == nil, let crew else { return }
+        guard !showInviteSheet, safetyMember == nil, !confirmLeave, confirmRevokeInvite == nil else { return }
+        let strangers = app.strangers(in: crew.members)
+        if !strangers.isEmpty { landing = CrewLanding(strangers: strangers) }
     }
 
     private func pollsSection(_ crew: Crew) -> some View {
@@ -183,7 +207,7 @@ struct CrewHubView: View {
                     NavigationLink(value: CrewRoute.plan(crewId, plan.id)) {
                         CrewPollPreview(plan: plan)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                 }
             }
         }
@@ -193,7 +217,7 @@ struct CrewHubView: View {
         VStack(alignment: .leading, spacing: 12) {
             CrewEyebrow(text: "Invites")
             CrewMutedText(text: "Tokens appear once. Copy and send them yourself — Detour does not message anyone.")
-            CrewPrimaryButton(title: isWorking ? "Working…" : "Create invite", enabled: !isWorking) {
+            CrewSecondaryButton(title: isWorking ? "Working…" : "Create invite", enabled: !isWorking) {
                 Task { await createInvite() }
             }
             if crew.invites.isEmpty {
@@ -229,7 +253,7 @@ struct CrewHubView: View {
                     if CrewLogic.hasOptedIn(grant) {
                         Text("Opted in")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.forest)
+                            .foregroundStyle(Theme.plum)
                         CrewMutedText(text: "\(grant.intervals.count) range\(grant.intervals.count == 1 ? "" : "s") shared with this crew only.")
                         if let updatedAt = grant.updatedAt {
                             CrewMutedText(text: "Updated \(CrewDate.displayDateTime(updatedAt))")
@@ -245,12 +269,7 @@ struct CrewHubView: View {
                 }
                 NavigationLink(value: CrewRoute.availability(crewId)) {
                     Text(grant.map(CrewLogic.hasOptedIn) == true ? "Edit ranges" : "Opt in with manual ranges")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.forest)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: CrewChrome.target)
-                        .background(Theme.lime)
-                        .clipShape(RoundedRectangle(cornerRadius: CrewChrome.radius, style: .continuous))
+                        .buttonFace(Theme.sun)
                 }
                 .accessibilityLabel(grant.map(CrewLogic.hasOptedIn) == true ? "Edit availability ranges" : "Opt in with manual ranges")
             }
@@ -266,12 +285,7 @@ struct CrewHubView: View {
             }
             NavigationLink(value: CrewRoute.compose(crewId)) {
                 Text(CrewLogic.canCreatePlan(crew, userId: app.userId) ? "Find a time" : "See overlap")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: CrewChrome.target)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: CrewChrome.radius, style: .continuous))
+                    .buttonFace()
             }
             .accessibilityLabel(CrewLogic.canCreatePlan(crew, userId: app.userId) ? "Find a time" : "See overlap")
 
@@ -287,7 +301,7 @@ struct CrewHubView: View {
                     NavigationLink(value: CrewRoute.plan(crewId, plan.id)) {
                         CrewPlanRow(plan: plan)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                 }
             }
 
@@ -301,7 +315,7 @@ struct CrewHubView: View {
                     NavigationLink(value: CrewRoute.plan(crewId, plan.id)) {
                         CrewPlanRow(plan: plan)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                 }
             }
         }
@@ -343,6 +357,7 @@ struct CrewHubView: View {
         actionMessage = nil
         do {
             let invite = try await CrewAPI.createInvite(api: app.api, crewId: crewId)
+            Haptics.success()
             createdInvite = invite
             showInviteSheet = true
             isWorking = false
@@ -391,7 +406,7 @@ private struct CrewPollPreview: View {
         CrewCard {
             HStack {
                 Text(pollTitle)
-                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .font(Theme.title(.title3))
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 CrewStatusChip(text: "Crew poll")
@@ -426,18 +441,18 @@ private struct CrewPlanRow: View {
             HStack {
                 Text(stateLabel)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                 Spacer()
                 if plan.goingCount > 0 {
                     CrewStatusChip(text: "\(plan.goingCount) going")
                 } else if plan.freeCount >= 2 {
                     Text("\(plan.freeCount) free")
                         .font(.caption)
-                        .foregroundStyle(Theme.ink.opacity(0.65))
+                        .foregroundStyle(Theme.inkSoft)
                 }
             }
             Text(CrewDate.displayRange(start: plan.start, end: plan.end))
-                .font(.system(.title3, design: .serif).weight(.semibold))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             if let selected = CrewLogic.selectedOption(in: plan) {
                 CrewMutedText(text: selected.label)
@@ -478,8 +493,8 @@ struct CrewInviteTokenSheet: View {
                     .textSelection(.enabled)
                     .padding(CrewChrome.margin)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white.opacity(0.7))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     .accessibilityLabel("Invite token")
                 CrewPrimaryButton(title: copied ? "Copied" : "Copy token") {
                     UIPasteboard.general.string = invite.token
@@ -489,7 +504,7 @@ struct CrewInviteTokenSheet: View {
                 Spacer()
             }
             .padding(CrewChrome.margin)
-            .crewScreen()
+            .crewScreen(inSheet: true)
         }
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled()

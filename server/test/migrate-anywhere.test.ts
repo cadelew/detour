@@ -134,7 +134,7 @@ describe("anywhere migrations", () => {
     );
 
     const ran = await migrate(db);
-    expect(ran).toEqual(["031_anywhere.sql", "032_portable_outings.sql", "040_dens.sql"]);
+    expect(ran).toEqual(["031_anywhere.sql", "032_portable_outings.sql", "040_dens.sql", "050_aliens.sql"]);
 
     const users = await db.query<{ origin: string; handle: string }>(
       `SELECT origin AS origin, handle AS handle FROM users WHERE id = $1`,

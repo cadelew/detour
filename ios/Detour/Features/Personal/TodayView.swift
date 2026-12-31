@@ -57,23 +57,42 @@ struct TodayView: View {
                 if let feed {
                     Text(PersonalFormatting.xp(feed.totalXP))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.forest)
+                        .foregroundStyle(Theme.plum)
                         .accessibilityLabel("\(feed.totalXP) XP collected")
                 }
             }
 
-            HighlighterHeadline(leading: "Make today", prefix: "a ", highlight: "detour.")
+            HStack(alignment: .bottom, spacing: 8) {
+                HighlighterHeadline(leading: "Make today", prefix: "a ", highlight: "detour.")
+                Spacer(minLength: 0)
+                VStack(spacing: 2) {
+                    PokeableAlien(companion: app.companion, height: 92)
+                    if let companion = app.companion {
+                        Text(companion.name)
+                            .font(Theme.title(.caption))
+                            .foregroundStyle(Theme.plum)
+                            .lineLimit(1)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+
+            if app.reunited, let companion = app.companion {
+                Text("\(companion.name) was already on Earth, waiting for you.")
+                    .font(Theme.title(.subheadline))
+                    .foregroundStyle(Theme.plum)
+            }
 
             HStack {
                 Text(windowCopy)
                     .font(.subheadline)
-                    .foregroundStyle(Theme.ink.opacity(0.74))
+                    .foregroundStyle(Theme.inkSoft)
                 Spacer()
                 Button(showFilters ? "Hide window" : "Adjust window") {
                     showFilters.toggle()
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: 44)
                 .accessibilityLabel(showFilters ? "Hide window controls" : "Adjust time and budget")
             }
@@ -110,7 +129,7 @@ struct TodayView: View {
                         NavigationLink(value: PersonalRoute.session(active)) {
                             ActiveSessionCard(session: active, now: context.date)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SquishButtonStyle())
                     }
                 }
 
@@ -119,36 +138,30 @@ struct TodayView: View {
                 } else {
                     if let featured = feed.quests.first, feed.active == nil {
                         NavigationLink(value: PersonalRoute.quest(featured.id)) {
-                            QuestPhotoHero(
-                                quest: featured,
-                                photoName: "DetourHero"
-                            )
+                            QuestHero(quest: featured)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SquishButtonStyle())
                     }
 
                     let rest = feed.active == nil ? Array(feed.quests.dropFirst()) : feed.quests
                     if !rest.isEmpty {
                         Text(feed.active == nil ? "More ways to spend the time" : "After this quest")
-                            .font(.system(.title3, design: .serif))
+                            .font(Theme.title(.title3))
                             .foregroundStyle(Theme.ink)
 
-                        VStack(spacing: 0) {
+                        VStack(spacing: 10) {
                             ForEach(rest) { quest in
                                 NavigationLink(value: PersonalRoute.quest(quest.id)) {
                                     CompactQuestRow(quest: quest)
                                 }
-                                .buttonStyle(.plain)
-                                if quest.id != rest.last?.id {
-                                    Hairline()
-                                }
+                                .buttonStyle(SquishButtonStyle())
                             }
                         }
                     } else if feed.active != nil, let only = feed.quests.first {
                         NavigationLink(value: PersonalRoute.quest(only.id)) {
                             CompactQuestRow(quest: only)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SquishButtonStyle())
                     }
                 }
             }
@@ -172,7 +185,7 @@ struct TodayView: View {
             if let next = calendar.nextFree {
                 Text("Next free gap: \(PersonalFormatting.intervalDay(next)), \(PersonalFormatting.intervalClock(next)). That later window is not available now.")
                     .font(.footnote)
-                    .foregroundStyle(Theme.ink.opacity(0.74))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -180,10 +193,7 @@ struct TodayView: View {
                 calendar.disconnect()
             }
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.lime.opacity(0.22))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .paperCard()
     }
 
     private var emptyFits: some View {

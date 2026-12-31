@@ -1,8 +1,8 @@
 import SwiftUI
 
-enum GoblinMouth { case smile, smirk, open, grump, wobble, oh }
+enum AlienMouth { case smile, smirk, open, grump, wobble, oh }
 
-struct GoblinLook {
+struct AlienLook {
     var height: CGFloat
     /// Half the body width.
     var width: CGFloat
@@ -10,7 +10,7 @@ struct GoblinLook {
     var shade: Color
     var body: Path
     var restingLid: CGFloat = 0
-    var restingMouth: GoblinMouth
+    var restingMouth: AlienMouth
     var mouthY: CGFloat
     var shoulder: CGPoint
     var hip: CGFloat
@@ -23,33 +23,33 @@ struct GoblinLook {
     var flying: String
 }
 
-struct GoblinPose {
+struct AlienPose {
     var arm: CGFloat = 0
     var wave: CGFloat = 0
     var stride: CGFloat = 0
     var lid: CGFloat = 0
-    var mouth: GoblinMouth = .smile
+    var mouth: AlienMouth = .smile
     /// Where the pupils point, each axis from -1 to 1.
     var gaze: CGPoint = .zero
 }
 
-extension Goblin {
-    var look: GoblinLook { Self.looks[self]! }
+extension Alien {
+    var look: AlienLook { Self.looks[self]! }
 
-    private static let looks: [Goblin: GoblinLook] = [
-        .sunny: GoblinLook(
+    private static let looks: [Alien: AlienLook] = [
+        .sunny: AlienLook(
             height: 112, width: 52, color: Color(denHex: 0xFFCB4D), shade: Color(denHex: 0xEFB02F),
             body: Path(den: "M0 -110C36 -110 54 -82 54 -50C54 -20 36 -9 0 -9C-36 -9 -54 -20 -54 -50C-54 -82 -36 -110 0 -110Z"),
             restingMouth: .smile, mouthY: -40, shoulder: CGPoint(x: 45, y: -46), hip: 21, cheek: CGPoint(x: 40, y: -47),
             eyes: [(CGPoint(x: -19, y: -72), 16), (CGPoint(x: 19, y: -74), 21)], pitch: 330, speed: 1.25,
             lines: ["hehe", "again!", "AGAIN", "hehehehe", "ok my tooth hurts"], fedUp: "too much hehe", flying: "WHEEEE"),
-        .oneEye: GoblinLook(
+        .oneEye: AlienLook(
             height: 96, width: 56, color: Color(denHex: 0xF58A78), shade: Color(denHex: 0xE07060),
             body: Path(den: "M0 -94C38 -94 59 -76 59 -49C59 -22 38 -9 0 -9C-38 -9 -59 -22 -59 -49C-59 -76 -38 -94 0 -94Z"),
             restingMouth: .wobble, mouthY: -27, shoulder: CGPoint(x: 49, y: -46), hip: 24, cheek: CGPoint(x: 41, y: -38),
             eyes: [(CGPoint(x: 0, y: -62), 25)], pitch: 440, speed: 1.05,
             lines: ["eep", "not the eye!", "who did that", "it was you", "I live here!"], fedUp: "I need a minute.", flying: "NOPE NOPE NOPE"),
-        .noodle: GoblinLook(
+        .noodle: AlienLook(
             height: 150, width: 34, color: Color(denHex: 0x7FB0E6), shade: Color(denHex: 0x6797D3),
             body: Path(den: "M0 -148C24 -148 31 -128 31 -106C31 -88 36 -68 36 -46C36 -20 24 -9 0 -9C-24 -9 -36 -20 -36 -46C-36 -68 -31 -88 -31 -106C-31 -128 -24 -148 0 -148Z"),
             restingLid: 0.45, restingMouth: .smirk, mouthY: -80, shoulder: CGPoint(x: 25, y: -62), hip: 14, cheek: CGPoint(x: 21, y: -86),
@@ -99,7 +99,7 @@ enum DenDrawing {
     private static func line(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
     private static func hex(_ value: UInt32) -> GraphicsContext.Shading { .color(Color(denHex: value)) }
 
-    // MARK: Goblins
+    // MARK: Aliens
 
     private static let horns = Path(den: "M-42 -84Q-56 -108 -46 -124Q-34 -112 -20 -102ZM42 -84Q56 -108 46 -124Q34 -112 20 -102Z")
     private static let tuft = Path(den: "M-10 -104Q-8 -118 -2 -108Q2 -124 6 -108Q14 -116 12 -103Z")
@@ -111,7 +111,7 @@ enum DenDrawing {
     private static let wobble = Path(den: "M-20 0Q-15 -7 -10 0Q-5 7 0 0Q5 -7 10 0Q15 7 20 0")
     private static let openMouth = Path(den: "M-17 -5Q0 -8 17 -5Q15 17 0 17Q-15 17 -17 -5Z")
 
-    static func goblin(_ look: GoblinLook, pose: GoblinPose, in context: GraphicsContext) {
+    static func alien(_ look: AlienLook, pose: AlienPose, in context: GraphicsContext) {
         for side in [CGFloat(-1), 1] {
             var arm = context
             arm.translateBy(x: side * look.shoulder.x, y: look.shoulder.y)
@@ -169,13 +169,14 @@ enum DenDrawing {
 
     // MARK: Room
 
-    static func room(in context: GraphicsContext, bounds: CGRect) {
+    static func room(in context: GraphicsContext, bounds: CGRect, rug: Bool = true) {
         let left = bounds.minX - 30, width = bounds.width + 60
         context.fill(box(left, bounds.minY - 30, width, 640 - bounds.minY), with: hex(0xA8D0BB))
         context.fill(box(left, 470, width, 130), with: hex(0x98C4AD))
         context.fill(box(left, 582, width, 18), with: hex(0xF3E3C4))
         context.fill(box(left, 598, width, bounds.maxY - 598 + 30), with: hex(0xDC9A68))
         for y in [CGFloat(650), 720, 795] { context.fill(box(left, y - 2, width, 4), with: hex(0xCD8856)) }
+        guard rug else { return }
         context.fill(dot(195, 690, 176, 44), with: hex(0xF0C56E))
         context.fill(dot(195, 690, 126, 29), with: hex(0xE9B553))
     }

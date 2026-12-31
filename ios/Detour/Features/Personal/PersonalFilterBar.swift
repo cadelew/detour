@@ -55,13 +55,13 @@ struct PersonalFilterBar: View {
             if app.profile.stepFree {
                 Text("Showing step-free quests from your profile.")
                     .font(.footnote)
-                    .foregroundStyle(Theme.ink.opacity(0.72))
+                    .foregroundStyle(Theme.inkSoft)
             }
 
             if saving {
                 Text("Saving your window…")
                     .font(.footnote)
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
             }
 
             if let error {
