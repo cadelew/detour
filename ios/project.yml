@@ -16,9 +16,9 @@ settings:
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
-    CODE_SIGNING_ALLOWED: NO
-    CODE_SIGNING_REQUIRED: NO
-    CODE_SIGN_IDENTITY: ""
+    CODE_SIGN_STYLE: Automatic
+    # The Team ID from developer.apple.com, under Membership details. Devices and the App Store need it.
+    DEVELOPMENT_TEAM: Q6BN35RJ3S
 targets:
   Detour:
     type: application
@@ -42,6 +42,9 @@ targets:
         # "$()" stops Xcode reading // as a comment.
         DETOUR_SUPABASE_URL: "https:/$()/vrohsksmuqnsdvabiodu.supabase.co"
         DETOUR_SUPABASE_KEY: ""
+        # The live server, ending in /v1. The Debug simulator always uses the local one.
+        DETOUR_API_URL: ""
+        CODE_SIGN_ENTITLEMENTS: Detour/Detour.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: app.detour.ios
         PRODUCT_NAME: Detour
         MARKETING_VERSION: "0.1.0"
@@ -73,6 +76,7 @@ targets:
         NSLocationWhenInUseUsageDescription: "Use your location once to suggest nearby places. Detour never shares it with your crew."
         NSCalendarsFullAccessUsageDescription: "Find free time for quests on this device. Detour does not change events or upload them. Crews only see the times you save."
         DetourRevenueCatEnabled: "$(DETOUR_REVENUECAT_ENABLED)"
+        DetourAPIURL: "$(DETOUR_API_URL)"
         DetourSupabaseURL: "$(DETOUR_SUPABASE_URL)"
         DetourSupabaseKey: "$(DETOUR_SUPABASE_KEY)"
         RevenueCatPublicAPIKey: "$(REVENUECAT_PUBLIC_API_KEY)"

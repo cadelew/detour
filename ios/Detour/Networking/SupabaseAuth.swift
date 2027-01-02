@@ -47,6 +47,12 @@ struct SupabaseClient: Sendable {
         try decode(await post("verify", body: ["type": "email", "email": email, "token": code]))
     }
 
+    func signInWithApple(identityToken: String, nonce: String) async throws -> SupabaseTokens {
+        try decode(await post("token", query: "grant_type=id_token", body: [
+            "provider": "apple", "id_token": identityToken, "nonce": nonce,
+        ]))
+    }
+
     func refresh(_ refreshToken: String) async throws -> SupabaseTokens {
         try decode(await post("token", query: "grant_type=refresh_token", body: ["refresh_token": refreshToken]))
     }

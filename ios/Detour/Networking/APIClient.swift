@@ -42,9 +42,20 @@ final class APIClient: @unchecked Sendable {
         if let override = debugLaunchOverride() {
             return override
         }
-        #endif
         return simulatorDebugBaseURL
+        #else
+        return hostedBaseURL(Bundle.main.infoDictionary?["DetourAPIURL"] as? String) ?? simulatorDebugBaseURL
+        #endif
     }
+
+    /// The live server, such as https://api.example.com/v1. Only HTTPS counts.
+    static func hostedBaseURL(_ raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              url.scheme == "https", url.host != nil else { return nil }
+        return url
+    }
+
+    var isSecure: Bool { baseURL.scheme == "https" }
 
     static func debugLaunchOverride() -> URL? {
         #if DEBUG && targetEnvironment(simulator)

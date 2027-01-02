@@ -1,6 +1,7 @@
+import AuthenticationServices
 import SwiftUI
 
-/// Email codes through Supabase. Without it configured, every option opens the one local demo account.
+/// Apple or an email code, through Supabase. Without it configured, every option opens the one local demo account.
 struct SignInView: View {
     @Environment(AppModel.self) private var app
     var busy: Bool
@@ -8,6 +9,7 @@ struct SignInView: View {
     var onBack: () -> Void
     var onSignIn: () -> Void
 
+    @State private var apple = AppleSignIn()
     @State private var askingContact = false
     @State private var contact = ""
     @State private var code = ""
@@ -69,8 +71,9 @@ struct SignInView: View {
                 }
 
                 VStack(spacing: 12) {
-                    // Only the local demo account has these; real accounts use email for now.
-                    if !real {
+                    if real {
+                        appleButton
+                    } else {
                         option("Sign in with Apple", fill: .black, text: .white, identifier: "sign-in-apple", action: onSignIn) {
                             Image(systemName: "apple.logo")
                         }
@@ -108,6 +111,32 @@ struct SignInView: View {
             .padding(Theme.margin)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var appleButton: some View {
+        SignInWithAppleButton(.signIn) { request in
+            apple = AppleSignIn()
+            apple.prepare(request)
+        } onCompletion: { result in
+            finishApple(result)
+        }
+        .signInWithAppleButtonStyle(.black)
+        .frame(maxWidth: .infinity)
+        .frame(height: 56)
+        .clipShape(Capsule())
+        .accessibilityIdentifier("sign-in-apple")
+    }
+
+    private func finishApple(_ result: Result<ASAuthorization, Error>) {
+        do {
+            guard let token = try AppleSignIn.identityToken(from: result) else { return }
+            app.onboardingDraft.adultAffirmed = true
+            let nonce = apple.nonce
+            // Failures show through app.lastError.
+            Task { try? await app.signInWithApple(identityToken: token, nonce: nonce) }
+        } catch {
+            app.reportSignInError(error)
+        }
     }
 
     /// Its own screen once the email is on its way.
