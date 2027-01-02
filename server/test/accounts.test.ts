@@ -3,7 +3,7 @@ import { digestToken } from "../src/accounts.js";
 import { createApp } from "../src/app.js";
 import { openEmbeddedDatabase } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
-import { assertLocalOrTest } from "../src/mode.js";
+import { assertMode } from "../src/mode.js";
 import { setup } from "./harness.js";
 
 type ErrorBody = { error: { code: string; message: string } };
@@ -261,10 +261,10 @@ describe("accounts platform", () => {
 
 describe("mode gates", () => {
   it("refuses startup outside local and test", () => {
-    expect(() => assertLocalOrTest("production")).toThrow(/refuses to start/);
-    expect(() => assertLocalOrTest(undefined)).toThrow(/refuses to start/);
-    expect(assertLocalOrTest("local")).toBe("local");
-    expect(assertLocalOrTest("test")).toBe("test");
+    expect(() => assertMode("staging")).toThrow(/Set DETOUR_MODE/);
+    expect(() => assertMode(undefined)).toThrow(/Set DETOUR_MODE/);
+    expect(assertMode("local")).toBe("local");
+    expect(assertMode("test")).toBe("test");
   });
 
   it("hides the dev login endpoint outside local and test", async () => {

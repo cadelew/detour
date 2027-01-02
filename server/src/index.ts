@@ -2,24 +2,30 @@ import { serve } from "@hono/node-server";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
+import { createSupabaseAuth } from "./auth.js";
 import { openDatabase } from "./db.js";
 import { migrate } from "./migrate.js";
-import { assertLocalOrTest, readMode } from "./mode.js";
+import { assertMode, readMode, readProductionConfig } from "./mode.js";
 
-const HOST = "127.0.0.1";
-const PORT = 8787;
+const LOCAL_HOST = "127.0.0.1";
+const LOCAL_PORT = 8787;
 const LOCAL_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", ".local", "pglite");
 
 export async function startServer(): Promise<void> {
-  assertLocalOrTest(readMode());
+  const production = assertMode(readMode()) === "production" ? readProductionConfig() : null;
   const databaseUrl = process.env.DATABASE_URL?.trim();
   const db = await openDatabase(
-    databaseUrl ? { databaseUrl } : { persistDir: LOCAL_DIR },
+    production ?? (databaseUrl ? { databaseUrl } : { persistDir: LOCAL_DIR }),
   );
   await migrate(db);
-  const app = createApp(db);
+  const auth = production
+    ? createSupabaseAuth({ url: production.supabaseUrl, secretKey: production.supabaseSecretKey })
+    : null;
+  const app = createApp(db, undefined, auth);
+  const hostname = production ? "0.0.0.0" : LOCAL_HOST;
+  const port = production?.port ?? LOCAL_PORT;
 
-  serve({ fetch: app.fetch, hostname: HOST, port: PORT }, (info) => {
+  serve({ fetch: app.fetch, hostname, port }, (info) => {
     console.log(`Detour API listening on http://${info.address}:${info.port}/v1 (${db.kind})`);
   });
 

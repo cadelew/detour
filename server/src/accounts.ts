@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
+import type { SupabaseAuth } from "./auth.js";
 import { ApiError, body, type Alien, type Env, type Profile } from "./core.js";
 import { isUniqueViolation, type Database, type SQL } from "./db.js";
 
@@ -32,6 +33,8 @@ const LoginBody = z.strictObject({
   adult: z.boolean(),
 });
 
+const SessionBody = z.strictObject({ adult: z.boolean() });
+
 const EmptyBody = z.strictObject({});
 
 const ProfileBody = z.strictObject({
@@ -62,7 +65,7 @@ export type AlienColumns = {
 
 type UserRow = AlienColumns & {
   id: string;
-  persona: string;
+  persona: string | null;
   handle: string | null;
   interests: unknown;
   origin: string | null;
@@ -220,17 +223,28 @@ export async function loadProfile(sql: SQL, userId: string): Promise<Profile | n
   return user ? profileFromRow(user) : null;
 }
 
+function bearerToken(header: string | undefined): string {
+  const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+  if (!token) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  return token;
+}
+
 export async function resolveBearer(
   db: Database,
   header: string | undefined,
   now: Date,
+  auth: SupabaseAuth | null = null,
 ): Promise<string> {
-  if (!header || !header.startsWith("Bearer ")) {
-    throw new ApiError(401, "unauthorized", "Sign in required");
-  }
-  const token = header.slice("Bearer ".length).trim();
-  if (!token) {
-    throw new ApiError(401, "unauthorized", "Sign in required");
+  const token = bearerToken(header);
+  if (auth) {
+    const userId = await auth.verify(token, now);
+    const users = await db.query(`SELECT id AS id FROM users WHERE id = $1`, [userId]);
+    if (!users[0]) {
+      throw new ApiError(401, "unauthorized", "Sign in required");
+    }
+    return userId;
   }
   const rows = await db.query<TokenRow>(
     `SELECT user_id AS "userId", expires_at AS "expiresAt"
@@ -339,10 +353,31 @@ accountRoutes.put("/me", async (c) => {
 
 accountRoutes.put("/me/alien", async (c) => {
   const alien = parseAlien(await body(c, AlienBody));
-  await c.var.db.query(
-    `UPDATE users SET alien_kind = $2, alien_coat = $3, alien_name = $4 WHERE id = $1`,
-    [c.var.userId, alien.alien, alien.coat, alien.name],
-  );
+  await c.var.db.tx(async (sql) => {
+    const current = await sql.query<{ coat: string | null }>(
+      `SELECT alien_coat AS "coat" FROM users WHERE id = $1 FOR UPDATE`,
+      [c.var.userId],
+    );
+    if (!current[0]?.coat) {
+      // The coat it landed in is theirs to keep.
+      await sql.query(
+        `INSERT INTO owned_coats (user_id, coat) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [c.var.userId, alien.coat],
+      );
+    } else if (alien.coat !== "original") {
+      const owned = await sql.query(`SELECT 1 AS ok FROM owned_coats WHERE user_id = $1 AND coat = $2`, [
+        c.var.userId,
+        alien.coat,
+      ]);
+      if (owned.length === 0) {
+        throw new ApiError(403, "not_owned", "Get that outfit in the shop first");
+      }
+    }
+    await sql.query(
+      `UPDATE users SET alien_kind = $2, alien_coat = $3, alien_name = $4 WHERE id = $1`,
+      [c.var.userId, alien.alien, alien.coat, alien.name],
+    );
+  });
   return c.json(alien);
 });
 
@@ -357,12 +392,38 @@ accountRoutes.post("/logout", async (c) => {
 });
 
 accountRoutes.delete("/account", async (c) => {
+  // Sign-in goes first. If the rows then fail, the app's token still works for a retry.
+  await c.var.auth?.deleteUser(c.var.userId);
   await c.var.db.tx(async (sql) => {
     await sql.query(`SELECT id AS id FROM users WHERE id = $1 FOR UPDATE`, [c.var.userId]);
     await sql.query(`DELETE FROM users WHERE id = $1`, [c.var.userId]);
   });
   return c.json({ ok: true });
 });
+
+/** The app calls this after every Supabase sign-in. The first call creates the Detour account. */
+export async function handleSession(c: Context<Env>): Promise<Response> {
+  const auth = c.var.auth;
+  if (!auth) {
+    throw new ApiError(404, "not_found", "Not found");
+  }
+  const userId = await auth.verify(bearerToken(c.req.header("authorization")), c.var.now);
+  const { adult } = await body(c, SessionBody);
+  if (!adult) {
+    throw new ApiError(403, "age_required", "Detour is for adults 18 and older");
+  }
+  const now = c.var.now.toISOString();
+  await c.var.db.query(
+    `INSERT INTO users (id, adult_affirmed_at, created_at) VALUES ($1, $2, $2)
+     ON CONFLICT (id) DO NOTHING`,
+    [userId, now],
+  );
+  const user = await loadUser(c.var.db, userId);
+  if (!user) {
+    throw new ApiError(500, "internal", "Account could not be loaded");
+  }
+  return c.json(meFromRow(user));
+}
 
 export async function handleDevLogin(c: {
   req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };

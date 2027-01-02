@@ -19,6 +19,8 @@ export type DatabaseKind = "embedded" | "postgres";
 export type OpenedDatabase = Database & {
   kind: DatabaseKind;
   exec(sql: string): Promise<void>;
+  /** Runs a multi-statement script and `after` in one transaction on one connection. */
+  execTx(script: string, after: (sql: SQL) => Promise<void>): Promise<void>;
 };
 
 const ISO_TIMESTAMP =
@@ -103,6 +105,16 @@ export async function openEmbeddedDatabase(persistDir?: string): Promise<OpenedD
         await pglite.exec(sqlText);
       });
     },
+    async execTx(script, after) {
+      await mutex.run(() =>
+        pglite.transaction(async (tx) => {
+          await tx.exec(script);
+          await after(
+            sqlFromQuery(async (text, params) => (await tx.query(text, params)).rows as object[]),
+          );
+        }),
+      );
+    },
     async tx<T>(fn: (sql: SQL) => Promise<T>): Promise<T> {
       return mutex.run(() =>
         pglite.transaction(async (tx) => {
@@ -123,8 +135,24 @@ export async function openEmbeddedDatabase(persistDir?: string): Promise<OpenedD
   return db;
 }
 
-export async function openPostgresDatabase(databaseUrl: string): Promise<OpenedDatabase> {
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
+/** An sslmode in the URL would override the certificate settings, so the CA wins. */
+export function withoutSslMode(databaseUrl: string): string {
+  const url = new URL(databaseUrl);
+  url.searchParams.delete("sslmode");
+  return url.toString();
+}
+
+export async function openPostgresDatabase(
+  databaseUrl: string,
+  ca?: string,
+): Promise<OpenedDatabase> {
+  const pool = new pg.Pool({
+    connectionString: ca ? withoutSslMode(databaseUrl) : databaseUrl,
+    max: 10,
+    ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
+  });
+  // Without a listener, a dropped idle connection would crash the server.
+  pool.on("error", (error) => console.error("Idle database connection lost", error.message));
   try {
     const client = await pool.connect();
     try {
@@ -150,6 +178,20 @@ export async function openPostgresDatabase(databaseUrl: string): Promise<OpenedD
       const client = await pool.connect();
       try {
         await client.query(sqlText);
+      } finally {
+        client.release();
+      }
+    },
+    async execTx(script, after) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(script);
+        await after(sqlFromQuery(async (text, params) => (await client.query(text, params)).rows));
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
       } finally {
         client.release();
       }
@@ -187,10 +229,11 @@ export async function openPostgresDatabase(databaseUrl: string): Promise<OpenedD
 
 export async function openDatabase(options: {
   databaseUrl?: string;
+  databaseCa?: string;
   persistDir?: string;
 }): Promise<OpenedDatabase> {
   if (options.databaseUrl) {
-    return openPostgresDatabase(options.databaseUrl);
+    return openPostgresDatabase(options.databaseUrl, options.databaseCa);
   }
   return openEmbeddedDatabase(options.persistDir);
 }
