@@ -21,6 +21,15 @@ final class APIClientTests: XCTestCase {
         XCTAssertNil(request.httpBody)
     }
 
+    func testJoinKeepsTheQueryOutOfThePath() throws {
+        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:8787/v1"))
+        XCTAssertEqual(
+            APIClient.join(baseURL: base, path: "/people/search?q=may_1")?.absoluteString,
+            "http://127.0.0.1:8787/v1/people/search?q=may_1"
+        )
+        XCTAssertEqual(APIClient.join(baseURL: base, path: "/friends")?.absoluteString, "http://127.0.0.1:8787/v1/friends")
+    }
+
     func testLoginSendsJSONWithoutBearer() async throws {
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginJSON)
         let client = TestSupport.makeClient()

@@ -10,8 +10,10 @@ import {
   abandonSession,
   acceptQuest,
   loadActiveSession,
+  lockUser,
   rankedEligible,
 } from "./sessions.js";
+import { streakStatus } from "./streak.js";
 
 const emptyBody = z.object({}).strict();
 const completeBody = z.object({ method: z.literal("self") }).strict();
@@ -113,8 +115,17 @@ questRoutes.post("/sessions/:id/complete", async (c) => {
     id,
     c.var.catalogMode,
     c.var.catalogHeader,
+    c.req.header("x-detour-timezone") ?? null,
   );
   return c.json(result);
+});
+
+questRoutes.get("/streak", async (c) => {
+  const status = await c.var.db.tx(async (sql) => {
+    await lockUser(sql, c.var.userId);
+    return streakStatus(sql, c.var.userId, c.var.now, c.req.header("x-detour-timezone") ?? null);
+  });
+  return c.json(status);
 });
 
 questRoutes.get("/memories", async (c) => {
@@ -125,6 +136,6 @@ questRoutes.get("/memories", async (c) => {
 questRoutes.get("/recap", async (c) => {
   const profile = (await loadProfile(c.var.db, c.var.userId)) ?? c.var.profile;
   const catalogMode = resolveCatalogMode(c.var.catalogHeader, profile.origin);
-  const recap = await loadRecap(c.var.db, c.var.userId, c.var.now, catalogMode);
+  const recap = await loadRecap(c.var.db, c.var.userId, c.var.now, catalogMode, c.req.header("x-detour-timezone") ?? null);
   return c.json(recap);
 });

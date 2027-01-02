@@ -34,6 +34,8 @@ final class APIClient: @unchecked Sendable {
     static let isolatedSmokeBaseURL = URL(string: "http://127.0.0.1:18787/v1")!
     static let catalogHeaderName = "X-Detour-Catalog"
     static let catalogHeaderValue = "anywhere"
+    /// Streak days follow the phone's calendar, so the server needs its zone.
+    static let timezoneHeaderName = "X-Detour-Timezone"
 
     static func resolvedBaseURL() -> URL {
         #if DEBUG && targetEnvironment(simulator)
@@ -52,7 +54,8 @@ final class APIClient: @unchecked Sendable {
               let url = URL(string: args[index + 1]),
               url.scheme == "http",
               url.host == "127.0.0.1",
-              url.port == 18787,
+              // The spare ports are for when another checkout's server holds 18787.
+              (18787...18789).contains(url.port ?? 0),
               url.path == "/v1"
         else {
             return nil
@@ -128,6 +131,7 @@ final class APIClient: @unchecked Sendable {
         request.httpMethod = normalizedMethod
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(Self.catalogHeaderValue, forHTTPHeaderField: Self.catalogHeaderName)
+        request.setValue(TimeZone.current.identifier, forHTTPHeaderField: Self.timezoneHeaderName)
         if let token = currentToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -156,8 +160,10 @@ final class APIClient: @unchecked Sendable {
         }
         let basePath = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
         let suffix = path.hasPrefix("/") ? path : "/\(path)"
-        components.path = basePath + suffix
-        components.query = nil
+        // Anything after a ? is the query. Left in the path, it would be escaped and never match a route.
+        let parts = suffix.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        components.path = basePath + parts[0]
+        components.query = parts.count > 1 ? String(parts[1]) : nil
         components.fragment = nil
         return components.url
     }

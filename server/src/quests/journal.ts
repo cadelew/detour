@@ -3,8 +3,10 @@ import type { Database, SQL } from "../db.js";
 import { ApiError, resolveCatalogMode, type CatalogMode } from "../core.js";
 import { loadProfile } from "../accounts.js";
 import { sumXp } from "./catalog.js";
+import { awardCoins } from "./rewards.js";
 import { asInt, asJson, asString } from "./rows.js";
 import { lockUser, loadSession } from "./sessions.js";
+import { localMonthRange, recordDay, settleStreak, summarize, type StreakResult } from "./streak.js";
 import type { Quest } from "./rank.js";
 import { berkeleyDay, berkeleyMonthRange, toIso, utcDay, utcMonthRange } from "./time.js";
 
@@ -80,7 +82,8 @@ export async function completeSession(
   sessionId: string,
   catalogMode: CatalogMode = "legacy",
   catalogHeader: string | null = null,
-): Promise<{ memory: Memory; totalXP: number }> {
+  zone: string | null = null,
+): Promise<{ memory: Memory; totalXP: number; coinsAwarded: number; streak: StreakResult }> {
   return db.tx(async (sql) => {
     await lockUser(sql, userId);
     const session = await loadSession(sql, sessionId);
@@ -88,9 +91,16 @@ export async function completeSession(
       throw new ApiError(404, "not_found", "Session not found");
     }
 
+    const settled = await settleStreak(sql, userId, now, zone);
     const existing = await loadMemoryBySession(sql, sessionId);
     if (existing) {
-      return { memory: existing, totalXP: await sumXp(sql, userId) };
+      const { current } = summarize(settled.days, settled.today);
+      return {
+        memory: existing,
+        totalXP: await sumXp(sql, userId),
+        coinsAwarded: 0,
+        streak: { current, extended: false, milestoneCoins: 0, freezeEarned: false },
+      };
     }
 
     if (session.status === "abandoned") {
@@ -128,6 +138,16 @@ export async function completeSession(
     const xpAwarded = priorAward.length > 0 ? 0 : quest.xp;
     const memoryId = randomUUID();
     const completedAt = now.toISOString();
+    // Coins follow XP: the same quest twice in a day pays once.
+    const coinsAwarded =
+      priorAward.length > 0
+        ? 0
+        : await awardCoins(sql, userId, {
+            minutes: quest.minutes,
+            category: quest.category,
+            day,
+            now: completedAt,
+          });
 
     await sql.query(
       `INSERT INTO quest_completions (
@@ -157,6 +177,7 @@ export async function completeSession(
       `UPDATE quest_sessions SET status = 'completed' WHERE id = $1 AND user_id = $2`,
       [sessionId, userId],
     );
+    const streak = await recordDay(sql, userId, settled.today, now);
 
     return {
       memory: {
@@ -171,6 +192,8 @@ export async function completeSession(
         method: "self",
       },
       totalXP: await sumXp(sql, userId),
+      coinsAwarded,
+      streak,
     };
   });
 }
@@ -201,8 +224,13 @@ export async function loadRecap(
   userId: string,
   now: Date,
   catalogMode: CatalogMode = "legacy",
+  zone: string | null = null,
 ): Promise<Recap> {
-  const range = catalogMode === "portable" ? utcMonthRange(now) : berkeleyMonthRange(now);
+  const range = zone
+    ? localMonthRange(now, zone)
+    : catalogMode === "portable"
+      ? utcMonthRange(now)
+      : berkeleyMonthRange(now);
   const start = range.start.toISOString();
   const end = range.end.toISOString();
   const totals = await sql.query<{ count: number; xp: number }>(

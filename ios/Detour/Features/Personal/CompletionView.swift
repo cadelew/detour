@@ -6,6 +6,8 @@ struct CompletionView: View {
 
     var memory: Memory
     var totalXP: Int
+    var coins = 0
+    var streak: StreakGain? = nil
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var preview: UIImage?
@@ -15,24 +17,43 @@ struct CompletionView: View {
     @State private var boundUserId: String?
     @State private var party = 0
     @State private var shownXP = 0
+    @State private var shownStreak: Int?
+    @State private var flamePopped = false
+    @State private var milestoneParty = 0
     @State private var sound = DenSound()
+    @State private var showPaywall = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                DetourWordmark()
-
-                JournalMasthead(
-                    kicker: "Memory saved",
-                    title: memory.title,
-                    subtitle: "\(memory.place) · \(PersonalFormatting.day(memory.completedAt))"
-                )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(memory.title)
+                        .font(Theme.title(.largeTitle))
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(memory.place) · \(PersonalFormatting.day(memory.completedAt))")
+                        .font(Theme.body())
+                        .foregroundStyle(Theme.inkSoft)
+                }
+                .fixedSize(horizontal: false, vertical: true)
 
                 PokeableAlien(companion: app.companion, height: 150, cheering: true)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 12)
                     .background { ConfettiBurst(trigger: party).frame(width: 600, height: 600) }
+
+                if let streak, streak.extended {
+                    StreakCelebrationCard(
+                        gain: streak,
+                        today: StreakLogic.localDay(),
+                        days: app.stats.streak?.days ?? [],
+                        shownCount: shownStreak ?? max(0, streak.current - 1),
+                        popped: flamePopped,
+                        coinParty: milestoneParty
+                    )
+                    .zIndex(1)
+                }
 
                 HungPicture(category: memory.category, image: preview, height: 240, tilt: -1.2) {
                     Text(memory.title)
@@ -46,13 +67,12 @@ struct CompletionView: View {
                         .accessibilityLabel(memory.xpAwarded > 0 ? PersonalFormatting.plusXP(memory.xpAwarded) : "No new XP")
                         .font(Theme.title(.title))
                         .foregroundStyle(Theme.plum)
-                    Text(memory.xpAwarded > 0
-                         ? "This completion added XP. Your total is \(totalXP)."
-                         : "This quest already awarded XP today. The memory is still saved. Your total is \(totalXP).")
+                    if coins > 0 {
+                        CoinLabel(amount: coins, prefix: "+")
+                            .font(Theme.title(.title2))
+                    }
+                    Text("\(totalXP) XP in total")
                         .font(.body)
-                        .foregroundStyle(Theme.inkSoft)
-                    Text("Recorded as a self-confirm. Detour does not claim verified attendance.")
-                        .font(.footnote)
                         .foregroundStyle(Theme.inkSoft)
                 }
                 .padding(16)
@@ -73,7 +93,17 @@ struct CompletionView: View {
             .padding(16)
         }
         .journalScreen()
-        .task { await celebrate() }
+        .task {
+            await celebrate()
+            await offerPro()
+        }
+        .task {
+            await app.stats.refresh(app.api)
+            await StreakReminder.shared.sync(doneToday: true, alienName: app.companion?.displayName ?? "Your alien")
+        }
+        .fullScreenCover(isPresented: $showPaywall) {
+            DetourPaywall(startsWelcomeDeal: true)
+        }
         .navigationTitle("Complete")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -90,7 +120,6 @@ struct CompletionView: View {
         }
     }
 
-    @ViewBuilder
     /// The payoff for going outside: confetti, a fanfare, and the XP counting up under your thumb.
     private func celebrate() async {
         guard party == 0 else { return }
@@ -105,6 +134,31 @@ struct CompletionView: View {
             try? await Task.sleep(for: .seconds(0.07))
         }
         shownXP = memory.xpAwarded
+        await celebrateStreak()
+    }
+
+    /// After the XP: the flame lands, the day count rolls over, and a milestone gets its own burst.
+    private func celebrateStreak() async {
+        guard let streak, streak.extended else { return }
+        try? await Task.sleep(for: .seconds(0.25))
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.6)) { flamePopped = true }
+        Haptics.thud()
+        try? await Task.sleep(for: .seconds(0.35))
+        withAnimation(reduceMotion ? nil : .snappy) { shownStreak = streak.current }
+        Haptics.success()
+        guard streak.milestoneCoins > 0 else { return }
+        try? await Task.sleep(for: .seconds(0.5))
+        milestoneParty = 1
+        sound.fanfare()
+    }
+
+    /// Offers Pro once per account, at the high point right after a detour. Never again on its own.
+    private func offerPro() async {
+        guard PaywallStore.isOpen, !WelcomeDeal().hasStarted(userID: app.userId) else { return }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        // Don't cover a photo someone is in the middle of adding.
+        guard pickerItem == nil else { return }
+        showPaywall = true
     }
 
     private var photoSection: some View {
@@ -112,7 +166,7 @@ struct CompletionView: View {
             Text("Private photo")
                 .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
-            Text("Optional. The photo stays on this device unless you hang it in a den. Location metadata is always stripped.")
+            Text("Stays on this phone unless you hang it in a den.")
                 .font(.footnote)
                 .foregroundStyle(Theme.inkSoft)
 
@@ -141,7 +195,7 @@ struct CompletionView: View {
             }
 
             if savingPhoto {
-                Text("Saving photo on this device…")
+                Text("Saving…")
                     .font(.footnote)
                     .foregroundStyle(Theme.plum)
             }
