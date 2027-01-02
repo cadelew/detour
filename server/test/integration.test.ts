@@ -58,13 +58,13 @@ describe("cross-domain integration", () => {
       method: "self",
     });
     expect(first.status).toBe(200);
-    expect(first.body.memory.xpAwarded).toBe(50);
+    expect(first.body.memory.xpAwarded).toBe(25);
     const replay = await request(app, alex, "POST", `/sessions/${accepted.body.id}/complete`, {
       method: "self",
     });
     expect(replay.status).toBe(200);
     expect(replay.body.memory.id).toBe(first.body.memory.id);
-    expect(replay.body.totalXP).toBe(50);
+    expect(replay.body.totalXP).toBe(25);
 
     const alexMemories = await request(app, alex, "GET", "/memories");
     expect(alexMemories.body.memories).toHaveLength(1);

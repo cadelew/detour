@@ -11,8 +11,9 @@ struct DetourWordmark: View {
                 .foregroundStyle(light ? Theme.canvas : Theme.ink)
             Text(".")
                 .font(Theme.title(size))
-                .foregroundStyle(Theme.lime)
+                .foregroundStyle(light ? Theme.lime : Theme.berry)
         }
+        .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("detour")
         .accessibilityAddTraits(.isHeader)
@@ -27,26 +28,10 @@ struct LimeHighlight: View {
         Text(text)
             .font(font)
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 10)
             .padding(.vertical, 2)
-            .background(Theme.lime)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-}
-
-struct DetourPhoto: View {
-    var name: String
-    var height: CGFloat = 220
-
-    var body: some View {
-        Image(name)
-            .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity)
-            .frame(height: height)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
-            .accessibilityHidden(true)
+            .background(Theme.lime, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .rotationEffect(.degrees(-2))
     }
 }
 
@@ -59,13 +44,13 @@ struct InterestChip: View {
         Button(action: action) {
             Text(title)
                 .font(Theme.body(.subheadline).weight(.semibold))
-                .foregroundStyle(selected ? Theme.forest : Theme.ink)
+                .foregroundStyle(selected ? Theme.plum : Theme.ink)
                 .padding(.horizontal, 14)
                 .frame(minHeight: Theme.target)
-                .background(selected ? Theme.lime : Theme.canvasMuted)
+                .background(selected ? Theme.lime : .white)
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     }
 }
@@ -78,9 +63,9 @@ struct HostAvatarButton: View {
         Button(action: action) {
             Text(initials)
                 .font(Theme.body(.subheadline).weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(width: Theme.target, height: Theme.target)
-                .background(Theme.lime)
+                .background(.white)
                 .clipShape(Circle())
         }
         .accessibilityIdentifier("profile-settings")

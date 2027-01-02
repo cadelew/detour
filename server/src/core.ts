@@ -1,8 +1,12 @@
 import type { Context } from "hono";
 import type { ZodType } from "zod";
+import type { SupabaseAuth } from "./auth.js";
 import type { Database } from "./db.js";
 
 export type CatalogMode = "portable" | "legacy";
+
+/** The alien someone shows around Earth, as their crew sees it. */
+export type Alien = { alien: string; coat: string; name: string };
 
 export type Profile = {
   handle: string;
@@ -19,6 +23,8 @@ export type Env = {
     userId: string;
     profile: Profile;
     db: Database;
+    /** Null in local and test modes, which use personas. */
+    auth: SupabaseAuth | null;
     now: Date;
     catalogHeader: string | null;
     catalogMode: CatalogMode;

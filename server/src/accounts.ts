@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { ApiError, body, type Env, type Profile } from "./core.js";
+import type { SupabaseAuth } from "./auth.js";
+import { ApiError, body, type Alien, type Env, type Profile } from "./core.js";
 import { isUniqueViolation, type Database, type SQL } from "./db.js";
 
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -32,6 +33,8 @@ const LoginBody = z.strictObject({
   adult: z.boolean(),
 });
 
+const SessionBody = z.strictObject({ adult: z.boolean() });
+
 const EmptyBody = z.strictObject({});
 
 const ProfileBody = z.strictObject({
@@ -44,9 +47,25 @@ const ProfileBody = z.strictObject({
   stepFree: z.boolean(),
 });
 
-type UserRow = {
+export const ALIEN_KINDS = ["sunny", "oneEye", "noodle"] as const;
+export const ALIEN_COATS = ["original", "moss", "bubblegum", "grape", "mint"] as const;
+const ALIEN_NAME_LIMIT = 14;
+
+const AlienBody = z.strictObject({
+  alien: z.enum(ALIEN_KINDS),
+  coat: z.enum(ALIEN_COATS),
+  name: z.string(),
+});
+
+export type AlienColumns = {
+  alienKind: string | null;
+  alienCoat: string | null;
+  alienName: string | null;
+};
+
+type UserRow = AlienColumns & {
   id: string;
-  persona: string;
+  persona: string | null;
   handle: string | null;
   interests: unknown;
   origin: string | null;
@@ -64,6 +83,7 @@ type TokenRow = {
 export type Me = {
   id: string;
   profile: Profile | null;
+  alien: Alien | null;
 };
 
 export function digestToken(token: string): string {
@@ -118,6 +138,25 @@ export function parseProfile(input: z.infer<typeof ProfileBody>): Profile {
   };
 }
 
+export function parseAlien(input: z.infer<typeof AlienBody>): Alien {
+  const name = input.name.replace(/\s+/g, " ").trim();
+  // Counted the way people count: one emoji is one character, however it is built.
+  const length = [...new Intl.Segmenter().segment(name)].length;
+  if (length < 1 || length > ALIEN_NAME_LIMIT || name.length > 200 || /\p{Cc}/u.test(name)) {
+    throw new ApiError(422, "invalid", "Alien names are 1 to 14 characters");
+  }
+  return { alien: input.alien, coat: input.coat, name };
+}
+
+export function alienFromRow(row: AlienColumns): Alien | null {
+  if (!row.alienKind || !row.alienCoat || !row.alienName) return null;
+  return { alien: row.alienKind, coat: row.alienCoat, name: row.alienName };
+}
+
+function meFromRow(row: UserRow): Me {
+  return { id: row.id, profile: profileFromRow(row), alien: alienFromRow(row) };
+}
+
 function parseInterests(value: unknown): string[] | null {
   if (value == null) return null;
   if (typeof value === "string") {
@@ -168,7 +207,10 @@ async function loadUser(sql: SQL, userId: string): Promise<UserRow | null> {
        minutes AS minutes,
        budget_cents AS "budgetCents",
        radius_m AS "radiusM",
-       step_free AS "stepFree"
+       step_free AS "stepFree",
+       alien_kind AS "alienKind",
+       alien_coat AS "alienCoat",
+       alien_name AS "alienName"
      FROM users
      WHERE id = $1`,
     [userId],
@@ -181,17 +223,28 @@ export async function loadProfile(sql: SQL, userId: string): Promise<Profile | n
   return user ? profileFromRow(user) : null;
 }
 
+function bearerToken(header: string | undefined): string {
+  const token = header?.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
+  if (!token) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  return token;
+}
+
 export async function resolveBearer(
   db: Database,
   header: string | undefined,
   now: Date,
+  auth: SupabaseAuth | null = null,
 ): Promise<string> {
-  if (!header || !header.startsWith("Bearer ")) {
-    throw new ApiError(401, "unauthorized", "Sign in required");
-  }
-  const token = header.slice("Bearer ".length).trim();
-  if (!token) {
-    throw new ApiError(401, "unauthorized", "Sign in required");
+  const token = bearerToken(header);
+  if (auth) {
+    const userId = await auth.verify(token, now);
+    const users = await db.query(`SELECT id AS id FROM users WHERE id = $1`, [userId]);
+    if (!users[0]) {
+      throw new ApiError(401, "unauthorized", "Sign in required");
+    }
+    return userId;
   }
   const rows = await db.query<TokenRow>(
     `SELECT user_id AS "userId", expires_at AS "expiresAt"
@@ -246,7 +299,7 @@ export async function loginPersona(
     return {
       token,
       expiresAt: expiresAt.toISOString(),
-      me: { id: user.id, profile: profileFromRow(user) },
+      me: meFromRow(user),
     };
   });
 }
@@ -258,7 +311,7 @@ accountRoutes.get("/me", async (c) => {
   if (!user) {
     throw new ApiError(401, "unauthorized", "Sign in required");
   }
-  return c.json({ id: user.id, profile: profileFromRow(user) } satisfies Me);
+  return c.json(meFromRow(user));
 });
 
 accountRoutes.put("/me", async (c) => {
@@ -291,7 +344,41 @@ accountRoutes.put("/me", async (c) => {
     }
     throw error;
   }
-  return c.json({ id: c.var.userId, profile } satisfies Me);
+  const user = await loadUser(c.var.db, c.var.userId);
+  if (!user) {
+    throw new ApiError(401, "unauthorized", "Sign in required");
+  }
+  return c.json(meFromRow(user));
+});
+
+accountRoutes.put("/me/alien", async (c) => {
+  const alien = parseAlien(await body(c, AlienBody));
+  await c.var.db.tx(async (sql) => {
+    const current = await sql.query<{ coat: string | null }>(
+      `SELECT alien_coat AS "coat" FROM users WHERE id = $1 FOR UPDATE`,
+      [c.var.userId],
+    );
+    if (!current[0]?.coat) {
+      // The coat it landed in is theirs to keep.
+      await sql.query(
+        `INSERT INTO owned_coats (user_id, coat) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [c.var.userId, alien.coat],
+      );
+    } else if (alien.coat !== "original") {
+      const owned = await sql.query(`SELECT 1 AS ok FROM owned_coats WHERE user_id = $1 AND coat = $2`, [
+        c.var.userId,
+        alien.coat,
+      ]);
+      if (owned.length === 0) {
+        throw new ApiError(403, "not_owned", "Get that outfit in the shop first");
+      }
+    }
+    await sql.query(
+      `UPDATE users SET alien_kind = $2, alien_coat = $3, alien_name = $4 WHERE id = $1`,
+      [c.var.userId, alien.alien, alien.coat, alien.name],
+    );
+  });
+  return c.json(alien);
 });
 
 accountRoutes.post("/logout", async (c) => {
@@ -305,12 +392,38 @@ accountRoutes.post("/logout", async (c) => {
 });
 
 accountRoutes.delete("/account", async (c) => {
+  // Sign-in goes first. If the rows then fail, the app's token still works for a retry.
+  await c.var.auth?.deleteUser(c.var.userId);
   await c.var.db.tx(async (sql) => {
     await sql.query(`SELECT id AS id FROM users WHERE id = $1 FOR UPDATE`, [c.var.userId]);
     await sql.query(`DELETE FROM users WHERE id = $1`, [c.var.userId]);
   });
   return c.json({ ok: true });
 });
+
+/** The app calls this after every Supabase sign-in. The first call creates the Detour account. */
+export async function handleSession(c: Context<Env>): Promise<Response> {
+  const auth = c.var.auth;
+  if (!auth) {
+    throw new ApiError(404, "not_found", "Not found");
+  }
+  const userId = await auth.verify(bearerToken(c.req.header("authorization")), c.var.now);
+  const { adult } = await body(c, SessionBody);
+  if (!adult) {
+    throw new ApiError(403, "age_required", "Detour is for adults 18 and older");
+  }
+  const now = c.var.now.toISOString();
+  await c.var.db.query(
+    `INSERT INTO users (id, adult_affirmed_at, created_at) VALUES ($1, $2, $2)
+     ON CONFLICT (id) DO NOTHING`,
+    [userId, now],
+  );
+  const user = await loadUser(c.var.db, userId);
+  if (!user) {
+    throw new ApiError(500, "internal", "Account could not be loaded");
+  }
+  return c.json(meFromRow(user));
+}
 
 export async function handleDevLogin(c: {
   req: { json: () => Promise<unknown>; header: (name: string) => string | undefined };

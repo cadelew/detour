@@ -26,7 +26,7 @@ struct QuestSessionView: View {
                         subtitle: session.quest.place
                     )
 
-                    QuestPhotoHero(quest: session.quest, height: 220)
+                    QuestHero(quest: session.quest, opens: false)
 
                     sessionClock(now: context.date)
 
@@ -37,16 +37,16 @@ struct QuestSessionView: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Safety")
-                            .font(.system(.title3, design: .serif))
+                            .font(Theme.title(.title3))
                             .foregroundStyle(Theme.ink)
                         Text(session.quest.safety)
                             .font(.body)
-                            .foregroundStyle(Theme.ink.opacity(0.84))
+                            .foregroundStyle(Theme.inkSoft)
                     }
 
                     Text("Self-confirm when you have done this. Detour does not verify attendance, location, or a photo.")
                         .font(.footnote)
-                        .foregroundStyle(Theme.ink.opacity(0.72))
+                        .foregroundStyle(Theme.inkSoft)
 
                     if let actionError {
                         ErrorText(message: actionError)
@@ -81,7 +81,7 @@ struct QuestSessionView: View {
         .navigationTitle("In progress")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $outcome) { result in
-            CompletionView(memory: result.memory, totalXP: result.totalXP)
+            CompletionView(memory: result.memory, totalXP: result.totalXP, coins: result.coinsAwarded ?? 0, streak: result.streak)
         }
         .confirmationDialog("Leave this quest?", isPresented: $confirmAbandon, titleVisibility: .visible) {
             Button("Leave quest", role: .destructive) {
@@ -106,21 +106,21 @@ struct QuestSessionView: View {
             Text(PersonalLogic.isExpired(session, now: now) ? "WINDOW CLOSED" : "CONFIRM BY")
                 .font(.caption.weight(.semibold))
                 .tracking(1.2)
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
             Text(PersonalFormatting.clock(session.expiresAt))
-                .font(.system(.title, design: .serif))
+                .font(Theme.title(.title))
                 .foregroundStyle(Theme.ink)
             Text(PersonalFormatting.remaining(until: session.expiresAt, now: now))
                 .font(.body)
-                .foregroundStyle(Theme.ink.opacity(0.78))
+                .foregroundStyle(Theme.inkSoft)
             Text("Accepted \(PersonalFormatting.clock(session.acceptedAt))")
                 .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.65))
+                .foregroundStyle(Theme.inkSoft)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.lime.opacity(0.28))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

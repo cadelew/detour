@@ -189,8 +189,47 @@ final class CrewLogicTests: XCTestCase {
         XCTAssertEqual(CrewFailure.from(TransportError.offline), .offline)
         XCTAssertEqual(
             CrewFailure.from(APIError(status: 429, code: "rate_limited", message: "Slow down", retryAfter: 12)),
-            .other("Too many invite attempts. Try again in 12 seconds.")
+            .other("Too many tries. Try again in 12 seconds.")
         )
+    }
+
+    func testCrewLimitCodesHaveShortMessages() {
+        func failure(_ status: Int, _ code: String) -> CrewFailure {
+            CrewFailure.from(APIError(status: status, code: code, message: "server words", retryAfter: nil))
+        }
+        XCTAssertEqual(failure(403, "crew_limit"), .crewLimit)
+        XCTAssertEqual(failure(409, "crew_max"), .crewMax)
+        XCTAssertEqual(failure(409, "crew_full"), .crewFull)
+        XCTAssertEqual(CrewFailure.crewLimit.message, "You can be in one crew for now.")
+        XCTAssertEqual(CrewFailure.crewMax.message, "You're already in 8 crews.")
+        XCTAssertEqual(CrewFailure.crewFull.message, "That crew is full.")
+        // A limit is not a lost crew, so nobody gets thrown back to the start.
+        XCTAssertFalse(CrewFailure.crewLimit.accessRevoked)
+        XCTAssertFalse(CrewFailure.crewFull.accessRevoked)
+    }
+
+    func testAddingACrewIsOpenLockedOrMaxed() {
+        func state(pro: Bool, canCreate: Bool, total: Int) -> CrewAddState {
+            CrewLogic.addState(CrewLimits(pro: pro, canCreate: canCreate, total: total, maxTotal: 8))
+        }
+        XCTAssertEqual(CrewLogic.addState(nil), .open)
+        XCTAssertEqual(state(pro: false, canCreate: true, total: 0), .open)
+        XCTAssertEqual(state(pro: false, canCreate: false, total: 1), .locked)
+        XCTAssertEqual(state(pro: true, canCreate: true, total: 7), .open)
+        XCTAssertEqual(state(pro: true, canCreate: false, total: 8), .maxed)
+        XCTAssertEqual(state(pro: false, canCreate: false, total: 8), .maxed)
+    }
+
+    func testMemberCountAndFullCrew() {
+        var crew = sampleCrew()
+        XCTAssertEqual(CrewLogic.memberCountText(crew), "2 of 6")
+        XCTAssertFalse(CrewLogic.isFull(crew))
+        crew.maxMembers = 2
+        XCTAssertTrue(CrewLogic.isFull(crew))
+        // Pro can lapse on a big crew. Nobody is removed, and nobody new gets in.
+        crew.maxMembers = 1
+        XCTAssertEqual(CrewLogic.memberCountText(crew), "2 of 1")
+        XCTAssertTrue(CrewLogic.isFull(crew))
     }
 
     private func sampleCrew() -> Crew {

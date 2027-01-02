@@ -7,21 +7,16 @@ struct CalendarControlsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                ProfileIcon(symbol: "calendar", fill: Theme.sky)
                 statusCopy
                 Spacer(minLength: 8)
                 actionButton
             }
-            if let next = calendar.nextFree, calendar.isConnected {
-                Text(nextGapCopy(next))
-                    .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.68))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let message = calendar.statusMessage, calendar.connectionState != .connected {
+            if let message = calendar.statusMessage, calendar.connectionState != .connected, calendar.connectionState != .manual {
                 Text(message)
                     .font(.caption)
-                    .foregroundStyle(Theme.ink.opacity(0.72))
+                    .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if calendar.connectionState == .denied || calendar.connectionState == .needsFullAccess {
@@ -29,20 +24,14 @@ struct CalendarControlsView: View {
                     openSystemSettings()
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: 44, alignment: .leading)
                 .accessibilityHint("Opens system settings so you can change calendar permission")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.55))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Theme.ink.opacity(0.08), lineWidth: 1)
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .paperCard(padding: 0)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calendar-controls")
         .sheet(isPresented: $showExplanation) {
@@ -57,16 +46,9 @@ struct CalendarControlsView: View {
     }
 
     private var statusCopy: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(Theme.ink.opacity(0.68))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
+        Text(title)
+            .font(Theme.body(.body).weight(.semibold))
+            .foregroundStyle(Theme.ink)
     }
 
     @ViewBuilder
@@ -81,7 +63,7 @@ struct CalendarControlsView: View {
                 calendar.disconnect()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.forest)
+            .foregroundStyle(Theme.plum)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityHint("Stops using calendar free time. iOS permission stays until you change it in Settings.")
         default:
@@ -89,7 +71,7 @@ struct CalendarControlsView: View {
                 startConnect()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.forest)
+            .foregroundStyle(Theme.plum)
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
             .background(Theme.lime)
@@ -101,7 +83,7 @@ struct CalendarControlsView: View {
     private var title: String {
         switch calendar.connectionState {
         case .manual:
-            return "Manual time"
+            return "Calendar"
         case .connecting:
             return "Connecting"
         case .connected:
@@ -121,31 +103,6 @@ struct CalendarControlsView: View {
         case .failed:
             return "Calendar unavailable"
         }
-    }
-
-    private var subtitle: String {
-        switch calendar.connectionState {
-        case .manual:
-            return "Quest length uses your profile window."
-        case .connecting:
-            return "Waiting for iOS calendar access."
-        case .connected:
-            if calendar.freeNowMinutes == 0 {
-                return "Later free time is shown separately."
-            }
-            return "On-device calendars, including Google synced to iOS."
-        case .denied, .restricted, .needsFullAccess, .failed:
-            return "Manual mode until calendar access works."
-        }
-    }
-
-    private func nextGapCopy(_ interval: DateInterval) -> String {
-        let formatter = DateIntervalFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return "Next free \(formatter.string(from: interval.start, to: interval.end))"
     }
 
     private func startConnect() {
@@ -170,27 +127,23 @@ private struct CalendarPermissionExplanationSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(CalendarAvailability.explanationTitle)
-                    .font(.system(.title2, design: .serif).weight(.semibold))
-                    .foregroundStyle(Theme.forest)
+                    .font(Theme.title(.title2))
+                    .foregroundStyle(Theme.plum)
                     .accessibilityAddTraits(.isHeader)
                 Text(CalendarAvailability.explanationBody)
                     .font(.body)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Continue", action: onContinue)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .buttonFace()
                 Button("Not now", action: onCancel)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
+                    .foregroundStyle(Theme.plum)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 Spacer()
             }
             .padding(16)
-            .background(Theme.canvas.ignoresSafeArea())
+            .background(WallView())
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: onCancel)

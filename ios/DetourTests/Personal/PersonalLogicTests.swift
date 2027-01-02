@@ -46,9 +46,9 @@ final class PersonalLogicTests: XCTestCase {
             xpAwarded: 0,
             method: "self"
         )
-        let filtered = PersonalLogic.memories(inMonth: "2027-01", from: [january, february])
+        let filtered = PersonalLogic.memories(inMonth: "2027-01", from: [january, february], timeZone: .gmt)
         XCTAssertEqual(filtered.map(\.id), ["m1"])
-        XCTAssertEqual(PersonalLogic.utcMonth(WireDate.parse("2027-02-01T07:30:00.000Z")!), "2027-02")
+        XCTAssertEqual(PersonalLogic.localMonth(WireDate.parse("2027-02-01T07:30:00.000Z")!, timeZone: TimeZone(identifier: "America/Los_Angeles")!), "2027-01")
     }
 
     func testFittingPreservesRankAndHonorsFifteenMinutePortableTasks() {
@@ -82,7 +82,11 @@ final class PersonalLogicTests: XCTestCase {
             PersonalLogic.fitting([fifteen, thirty, ninety], profile: profile, freeNowMinutes: 20).map(\.id),
             ["15"]
         )
-        XCTAssertTrue(PersonalLogic.fitting([fifteen, thirty], profile: profile, freeNowMinutes: 0).isEmpty)
+        // Busy now still shows what fits your usual time.
+        XCTAssertEqual(
+            PersonalLogic.fitting([fifteen, thirty], profile: profile, freeNowMinutes: 0).map(\.id),
+            PersonalLogic.fitting([fifteen, thirty], profile: profile, freeNowMinutes: nil).map(\.id)
+        )
         XCTAssertEqual(
             PersonalLogic.effectiveWindow(profileMinutes: 60, freeNowMinutes: nil),
             60
@@ -99,7 +103,6 @@ final class PersonalLogicTests: XCTestCase {
         XCTAssertEqual(PersonalFormatting.party(min: 1, max: 1), "Solo")
         XCTAssertEqual(PersonalFormatting.windowCopy(60), "You have 60 minutes.")
         XCTAssertEqual(PersonalFormatting.monthTitle("2027-01"), "January 2027")
-        XCTAssertEqual(PersonalFormatting.utcMonthTitle("2027-01"), "January 2027 · UTC")
         XCTAssertNil(PersonalFormatting.distanceLabel(nil))
         XCTAssertEqual(PersonalFormatting.distanceLabel(0), "0 m")
         XCTAssertEqual(PersonalFormatting.plusXP(40), "+40 XP")

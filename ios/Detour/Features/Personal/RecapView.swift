@@ -43,9 +43,9 @@ struct RecapView: View {
         DetourWordmark()
 
         JournalMasthead(
-            kicker: "UTC month",
-            title: PersonalFormatting.utcMonthTitle(recap.month),
-            subtitle: "A private count of what you finished. Month boundaries are UTC. Photos stay on this device."
+            kicker: "This month",
+            title: PersonalFormatting.monthTitle(recap.month),
+            subtitle: "A private count of what you finished. Photos stay on this device."
         )
 
         if let loadError {
@@ -65,17 +65,14 @@ struct RecapView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Top category")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.ink.opacity(0.7))
+                .foregroundStyle(Theme.inkSoft)
             Text(recap.topCategory.map(PersonalFormatting.category) ?? "None yet")
-                .font(.system(.title2, design: .serif))
+                .font(Theme.title(.title2))
                 .foregroundStyle(Theme.ink)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.forest.opacity(0.16), lineWidth: 1)
-        )
+        .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
 
         let monthMemories = PersonalLogic.memories(inMonth: recap.month, from: memories)
         let photos = monthMemories.compactMap { memory -> RecapPhoto? in
@@ -86,20 +83,7 @@ struct RecapView: View {
         }
 
         if recap.count == 0 {
-            ZStack(alignment: .bottomLeading) {
-                Image("DetourHero")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 200)
-                    .clipped()
-                PhotoScrim()
-                Text("A quiet month so far")
-                    .font(.system(.title2, design: .serif))
-                    .foregroundStyle(.white)
-                    .padding(16)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
+            HungPicture(category: "", image: nil, height: 190, tilt: -1) { EmptyView() }
 
             StatusPanel(
                 title: "A quiet month so far",
@@ -110,8 +94,8 @@ struct RecapView: View {
         }
 
         if !photos.isEmpty {
-            Text("Photos from this UTC month")
-                .font(.system(.title3, design: .serif))
+            Text("Photos from this month")
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 ForEach(photos) { item in
@@ -120,47 +104,41 @@ struct RecapView: View {
                         .scaledToFill()
                         .frame(height: 140)
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                         .accessibilityLabel("Private photo for \(item.memory.title)")
                 }
             }
         } else if recap.count > 0 {
-            Text("No private photos are stored on this device for this UTC month.")
+            Text("No private photos are stored on this device for this month.")
                 .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.72))
+                .foregroundStyle(Theme.inkSoft)
         }
 
         if !monthMemories.isEmpty {
             Text("This month's journal")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             ForEach(monthMemories) { memory in
                 NavigationLink(value: PersonalRoute.memory(memory)) {
                     HStack(spacing: 12) {
-                        Image(Theme.photoName(for: memory.category))
-                            .resizable()
-                            .scaledToFill()
+                        CategoryArt(category: memory.category)
                             .frame(width: 64, height: 64)
-                            .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(memory.title)
-                                .font(.system(.title3, design: .serif))
+                                .font(Theme.title(.title3))
                                 .foregroundStyle(Theme.ink)
                             Text("\(memory.place) · \(PersonalFormatting.day(memory.completedAt))")
                                 .font(.subheadline)
-                                .foregroundStyle(Theme.ink.opacity(0.75))
+                                .foregroundStyle(Theme.inkSoft)
                         }
                         Spacer()
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Theme.forest.opacity(0.16), lineWidth: 1)
-                    )
+                    .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SquishButtonStyle())
             }
         }
     }
@@ -170,15 +148,15 @@ struct RecapView: View {
             Text(label.uppercased())
                 .font(.caption.weight(.semibold))
                 .tracking(1.1)
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
             Text(value)
-                .font(.system(.largeTitle, design: .serif))
+                .font(Theme.title(.largeTitle))
                 .foregroundStyle(Theme.ink)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.lime.opacity(0.28))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 

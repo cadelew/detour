@@ -17,6 +17,7 @@ struct Quest: Codable, Hashable, Identifiable, Sendable {
     var stepFree: Bool
     var safety: String
     var xp: Int
+    var coins: Int?
     var reason: String
 
     var isPortable: Bool {
@@ -31,7 +32,7 @@ struct Quest: Codable, Hashable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, title, description, category, place, lat, lng
         case minutes, totalMinutes, distanceM, costCents
-        case minParty, maxParty, stepFree, safety, xp, reason
+        case minParty, maxParty, stepFree, safety, xp, coins, reason
     }
 
     init(
@@ -51,6 +52,7 @@ struct Quest: Codable, Hashable, Identifiable, Sendable {
         stepFree: Bool,
         safety: String,
         xp: Int,
+        coins: Int? = nil,
         reason: String
     ) {
         self.id = id
@@ -69,6 +71,7 @@ struct Quest: Codable, Hashable, Identifiable, Sendable {
         self.stepFree = stepFree
         self.safety = safety
         self.xp = xp
+        self.coins = coins
         self.reason = reason
     }
 
@@ -90,6 +93,7 @@ struct Quest: Codable, Hashable, Identifiable, Sendable {
         stepFree = try container.decode(Bool.self, forKey: .stepFree)
         safety = try container.decode(String.self, forKey: .safety)
         xp = try container.decode(Int.self, forKey: .xp)
+        coins = try container.decodeIfPresent(Int.self, forKey: .coins)
         reason = try container.decode(String.self, forKey: .reason)
     }
 
@@ -111,6 +115,7 @@ struct Quest: Codable, Hashable, Identifiable, Sendable {
         try container.encode(stepFree, forKey: .stepFree)
         try container.encode(safety, forKey: .safety)
         try container.encode(xp, forKey: .xp)
+        try container.encodeIfPresent(coins, forKey: .coins)
         try container.encode(reason, forKey: .reason)
     }
 
@@ -185,6 +190,8 @@ struct RecapSummary: Equatable, Sendable {
 struct CompleteOutcome: Codable, Equatable, Sendable {
     var memory: Memory
     var totalXP: Int
+    var coinsAwarded: Int?
+    var streak: StreakGain?
 }
 
 struct CompleteBody: Encodable, Sendable {
@@ -233,7 +240,7 @@ extension RecapSummary: Decodable {
 enum PersonalRoute: Hashable {
     case quest(String)
     case session(QuestSession)
-    case completion(Memory, totalXP: Int)
+    case completion(Memory, totalXP: Int, coins: Int)
     case memory(Memory)
     case recap
 }

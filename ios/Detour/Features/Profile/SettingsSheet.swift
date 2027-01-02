@@ -1,22 +1,20 @@
 import SwiftUI
 
+/// The Profile page, opened from the top bar: your alien, your account and the app's controls.
 struct SettingsSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
     @State private var deleting = false
     @State private var localError: String?
+    @State private var editingUsername = false
+    @State private var alienName = ""
 
     var body: some View {
         NavigationStack {
             EditorialScreen {
-                DetourWordmark()
-                Text("Profile")
-                    .font(Theme.display())
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-
-                profileCard
+                titleBar
+                headerCard
 
                 if let error = localError ?? app.lastError {
                     StatusBanner(kind: .failure, text: error)
@@ -25,81 +23,23 @@ struct SettingsSheet: View {
                     StatusBanner(kind: .warning, text: cleanup)
                 }
 
-                NavigationLink {
-                    ProfileEditorView()
-                } label: {
-                    settingsRow(title: "Edit profile", subtitle: "Handle, interests, time, budget, and radius")
+                if app.companion != nil {
+                    alienSection
+                }
+                accountSection
+                toolsSection
+
+                if BillingSession.shared.isLive {
+                    SubscriptionSection()
                 }
 
-                VStack(alignment: .leading, spacing: Theme.rhythm) {
-                    FieldLabel(text: "Onboarding")
-                    Text("Replay a route without resetting this account. Cancel leaves your saved preferences intact.")
-                        .font(Theme.body(.callout))
-                        .foregroundStyle(Theme.inkSoft)
-                    Button("Replay guided") {
-                        app.beginReplay(.guided)
-                        dismiss()
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .accessibilityIdentifier("replay-guided")
-                    Button("Replay quick") {
-                        app.beginReplay(.quick)
-                        dismiss()
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .accessibilityIdentifier("replay-quick")
-                }
-
-                VStack(alignment: .leading, spacing: Theme.rhythm) {
-                    FieldLabel(text: "Calendar")
-                    Text("Optional. Detour reads calendars already on this iPhone only after you connect. Refresh never asks for permission.")
-                        .font(Theme.body(.callout))
-                        .foregroundStyle(Theme.inkSoft)
-                    CalendarControlsView()
-                }
-
-                VStack(alignment: .leading, spacing: Theme.rhythm) {
-                    FieldLabel(text: "Session")
-                    Text(sessionCopy)
-                        .font(Theme.body(.callout))
-                        .foregroundStyle(Theme.inkSoft)
-                    Button("Switch account") {
-                        Task {
-                            await app.switchAccount()
-                            dismiss()
-                        }
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(app.isBusy)
-                    .accessibilityHint("Signs out and returns to the welcome screen")
-
-                    Button("Sign out") {
-                        Task {
-                            await app.signOut()
-                            dismiss()
-                        }
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(app.isBusy)
-                }
-
-                VStack(alignment: .leading, spacing: Theme.rhythm) {
-                    FieldLabel(text: "Account")
-                    Text("Deletion removes this user, sessions, personal data, owned crews, and memberships on the server. Local photos for this account are purged on device.")
-                        .font(Theme.body(.callout))
-                        .foregroundStyle(Theme.inkSoft)
-                    Button(deleting ? "Deleting…" : "Delete account") {
-                        confirmDelete = true
-                    }
-                    .buttonStyle(DestructiveButtonStyle())
-                    .disabled(deleting || app.isBusy)
-                }
+                supportSection
+                sessionSection
+                versionFooter
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                        .frame(minHeight: Theme.target)
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .sheet(isPresented: $editingUsername) {
+                UsernameSheet()
             }
             .confirmationDialog(
                 "Delete this account?",
@@ -111,80 +51,197 @@ struct SettingsSheet: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This cannot be undone. Signing in as the same persona later creates a new account.")
+                Text("This can't be undone. Your data, crews you own and photos on this phone are removed.")
             }
+        }
+        .tint(Theme.plum)
+    }
+
+    private var titleBar: some View {
+        HStack {
+            Text("Profile")
+                .font(Theme.title(.largeTitle))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.plum)
+                    .frame(width: Theme.target, height: Theme.target)
+                    .background(.white, in: Circle())
+            }
+            .buttonStyle(SquishButtonStyle())
+            .accessibilityLabel("Close")
         }
     }
 
-    private var profileCard: some View {
+    private var headerCard: some View {
+        HStack(alignment: .bottom, spacing: Theme.margin) {
+            PokeableAlien(companion: app.companion, height: 96)
+            VStack(alignment: .leading, spacing: 2) {
+                if !app.savedFirstName.isEmpty {
+                    Text(app.savedFirstName)
+                        .font(Theme.title(.title2))
+                        .foregroundStyle(Theme.ink)
+                }
+                Button {
+                    editingUsername = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("@\(app.profile.handle)")
+                            .font(app.savedFirstName.isEmpty ? Theme.title(.title2) : Theme.body(.headline))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "pencil")
+                            .font(.footnote.weight(.bold))
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Theme.plum)
+                    .frame(minHeight: Theme.target)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(SquishButtonStyle())
+                .accessibilityHint("Changes your username")
+                .accessibilityIdentifier("settings-username")
+                if let xp = app.stats.wallet?.xp {
+                    Text(GrowthStage.at(xp: xp).title)
+                        .font(Theme.body(.subheadline).weight(.bold))
+                        .foregroundStyle(Theme.plum)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Theme.lavender, in: Capsule())
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 20)
+        .paperCard()
+    }
+
+    private var alienSection: some View {
+        ProfileGroup(title: "Your alien") {
+            HStack(spacing: 12) {
+                ProfileIcon(symbol: "pencil", fill: Theme.sage)
+                Text("Name")
+                    .font(Theme.body(.body).weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityHidden(true)
+                TextField("Alien name", text: $alienName)
+                    .font(Theme.body(.body).weight(.semibold))
+                    .foregroundStyle(Theme.plum)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .frame(minHeight: Theme.target)
+                    .onChange(of: alienName) { _, newValue in
+                        if newValue.count > Companion.nameLimit { alienName = String(newValue.prefix(Companion.nameLimit)) }
+                        app.renameCompanion(alienName)
+                    }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .onAppear { alienName = app.companion?.name ?? "" }
+        }
+    }
+
+    private var accountSection: some View {
+        ProfileGroup(title: "Account") {
+            NavigationLink {
+                ProfileEditorView()
+            } label: {
+                ProfileRow(symbol: "slider.horizontal.3", fill: Theme.sky, title: "Quest preferences")
+            }
+            .buttonStyle(SquishButtonStyle())
+            ProfileDivider()
+            Button {
+                editingUsername = true
+            } label: {
+                ProfileRow(symbol: "at", fill: Theme.lavender, title: "Username", value: "@\(app.profile.handle)")
+            }
+            .buttonStyle(SquishButtonStyle())
+        }
+    }
+
+    private var toolsSection: some View {
         VStack(alignment: .leading, spacing: Theme.rhythm) {
-            Text("@\(app.profile.handle)")
-                .font(Theme.title(.title2))
-                .foregroundStyle(Theme.forest)
-            Text(app.profile.interests.map(\.capitalized).joined(separator: " · "))
-                .font(Theme.body())
-                .foregroundStyle(Theme.ink)
-            Divider().overlay(Theme.divider)
-            labeled("Mode", app.profile.isPortableOrigin ? "Anywhere" : app.profile.origin.capitalized)
-            labeled("Window", "\(app.profile.minutes) minutes")
-            labeled("Budget", budgetText)
-            labeled("Radius", "\(app.profile.radiusM) m")
-            labeled("Step-free", app.profile.stepFree ? "Required" : "Not required")
-            if let persona = app.persona {
-                labeled("Persona", persona.displayName)
+            ProfileSectionLabel(title: "Tools")
+            StreakReminderCard()
+            CalendarControlsView()
+        }
+    }
+
+    private var supportSection: some View {
+        ProfileGroup(title: "Support") {
+            NavigationLink {
+                LocationPrivacyView()
+            } label: {
+                ProfileRow(symbol: "location.fill", fill: Theme.peach, title: "Location privacy")
             }
-        }
-        .padding(Theme.margin)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var budgetText: String {
-        if app.profile.budgetCents == 0 { return "Free only" }
-        return String(format: "$%.2f", Double(app.profile.budgetCents) / 100)
-    }
-
-    private var sessionCopy: String {
-        if let expiry = app.sessionExpiresAt {
-            return "In-memory session until \(DeviceTime.displayTime(expiry)). Closing the app also signs you out."
-        }
-        return "This session lives in memory only."
-    }
-
-    private func labeled(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-                .font(Theme.body(.callout))
-                .foregroundStyle(Theme.inkSoft)
-            Spacer()
-            Text(value)
-                .font(Theme.body(.callout).weight(.semibold))
-                .foregroundStyle(Theme.ink)
-        }
-        .frame(minHeight: 28)
-    }
-
-    private func settingsRow(title: String, subtitle: String) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(Theme.body(.headline))
-                    .foregroundStyle(Theme.forest)
-                Text(subtitle)
-                    .font(Theme.body(.footnote))
-                    .foregroundStyle(Theme.inkSoft)
+            .buttonStyle(SquishButtonStyle())
+            ProfileDivider()
+            Button {
+                app.beginReplay(.guided)
+                dismiss()
+            } label: {
+                ProfileRow(symbol: "play.fill", fill: Theme.sun, title: "Replay guided")
             }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .foregroundStyle(Theme.forest)
-                .accessibilityHidden(true)
+            .buttonStyle(SquishButtonStyle())
+            .accessibilityIdentifier("replay-guided")
+            ProfileDivider()
+            Button {
+                app.beginReplay(.quick)
+                dismiss()
+            } label: {
+                ProfileRow(symbol: "forward.fill", fill: Theme.pink, title: "Replay quick")
+            }
+            .buttonStyle(SquishButtonStyle())
+            .accessibilityIdentifier("replay-quick")
         }
-        .padding(Theme.margin)
-        .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-        .background(Theme.lime.opacity(0.35))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+    }
+
+    private var sessionSection: some View {
+        ProfileGroup {
+            Button {
+                Task {
+                    StreakReminder.shared.clear()
+                    await app.signOut()
+                    dismiss()
+                }
+            } label: {
+                ProfileRow(symbol: "rectangle.portrait.and.arrow.right", fill: Theme.plum, title: "Sign out", chevron: false)
+            }
+            .buttonStyle(SquishButtonStyle())
+            .disabled(app.isBusy)
+            ProfileDivider()
+            Button {
+                confirmDelete = true
+            } label: {
+                ProfileRow(
+                    symbol: "trash.fill",
+                    fill: Theme.danger,
+                    title: deleting ? "Deleting…" : "Delete account",
+                    color: Theme.danger,
+                    chevron: false
+                )
+            }
+            .buttonStyle(SquishButtonStyle())
+            .disabled(deleting || app.isBusy)
+            .opacity(deleting || app.isBusy ? 0.5 : 1)
+        }
+    }
+
+    private var versionFooter: some View {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        return Text("Detour \(version) (\(build))")
+            .font(Theme.body(.footnote))
+            .foregroundStyle(Theme.inkSoft)
+            .frame(maxWidth: .infinity)
     }
 
     private func deleteAccount() async {
@@ -193,10 +250,27 @@ struct SettingsSheet: View {
         defer { deleting = false }
         do {
             try await app.deleteAccount()
+            StreakReminder.shared.clear()
             dismiss()
         } catch {
             localError = app.lastError ?? error.localizedDescription
         }
+    }
+}
+
+private struct LocationPrivacyView: View {
+    var body: some View {
+        EditorialScreen(title: "Location privacy") {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(ExplorePrivacy.appleMapsDisclosure)
+                Text(ExplorePrivacy.locationDisclosure)
+                Text(ExplorePrivacy.memoryOnlyDisclosure)
+            }
+            .font(Theme.body())
+            .foregroundStyle(Theme.ink)
+            .paperCard()
+        }
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -210,11 +284,12 @@ struct ProfileEditorView: View {
     var body: some View {
         ProfileForm(
             draft: $draft,
-            title: "Edit profile",
-            subtitle: "Saving replaces the full profile on the server, then refreshes open screens. Your saved starting mode stays unless this is a new portable profile.",
+            title: "Quest preferences",
+            subtitle: "",
             submitTitle: saving ? "Saving…" : "Save changes",
             error: localError,
             saving: saving,
+            showsHandle: false,
             onSubmit: { Task { await save() } }
         )
         .onAppear {

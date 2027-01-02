@@ -16,17 +16,13 @@ struct ExploreCategoryChip: View {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
             }
-            .foregroundStyle(selected ? Theme.forest : Theme.ink)
+            .foregroundStyle(selected ? Theme.plum : Theme.ink)
             .padding(.horizontal, 12)
             .frame(minHeight: Theme.target)
-            .background(selected ? Theme.lime : Color.white.opacity(0.78))
-            .overlay(
-                Capsule()
-                    .stroke(Theme.forest.opacity(selected ? 0 : 0.16), lineWidth: 1)
-            )
+            .background(selected ? Theme.lime : .white)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityLabel(title)
     }
@@ -39,10 +35,10 @@ struct ExploreLimePin: View {
         ZStack {
             Image(systemName: "mappin.circle.fill")
                 .font(.system(size: selected ? 34 : 28, weight: .bold))
-                .foregroundStyle(Theme.lime)
-                .shadow(color: Theme.forest.opacity(0.28), radius: 3, y: 1)
+                .foregroundStyle(selected ? Theme.lime : Theme.berry)
+                .background(Circle().fill(Theme.ink).padding(-2))
             Circle()
-                .fill(Theme.forest)
+                .fill(selected ? Theme.ink : Theme.canvas)
                 .frame(width: selected ? 10 : 8, height: selected ? 10 : 8)
                 .offset(y: selected ? -4 : -3)
         }
@@ -55,7 +51,7 @@ struct ExploreOriginPin: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(Theme.forest)
+                .fill(Theme.plum)
                 .frame(width: 18, height: 18)
             Circle()
                 .stroke(Theme.lime, lineWidth: 3)

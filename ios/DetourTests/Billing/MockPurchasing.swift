@@ -37,6 +37,21 @@ final class MockPurchasing: BillingPurchasing {
         return snapshots[userID] ?? BillingCustomerSnapshot(appUserID: userID, activeEntitlementIDs: [])
     }
 
+    var offersResult = PaywallOffers(standard: [], welcome: nil)
+    var purchaseCalls: [String] = []
+    var purchaseError: Error?
+    var entitlementsAfterPurchase = [PaywallCatalog.entitlementID]
+
+    func offers() async throws -> PaywallOffers {
+        offersResult
+    }
+
+    func purchase(planID: String) async throws -> BillingCustomerSnapshot {
+        purchaseCalls.append(planID)
+        if let purchaseError { throw purchaseError }
+        return BillingCustomerSnapshot(appUserID: currentAppUserID ?? "", activeEntitlementIDs: entitlementsAfterPurchase)
+    }
+
     /// Present so tests can prove the session never asks the SDK to log out into an anonymous ID.
     func logOut() {
         logOutCalls += 1

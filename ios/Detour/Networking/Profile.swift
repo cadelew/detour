@@ -73,4 +73,15 @@ struct Profile: Codable, Equatable, Sendable {
 struct Me: Codable, Equatable, Sendable {
     var id: String
     var profile: Profile?
+    var alien: Companion? = nil
+}
+
+extension Me {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        profile = try values.decodeIfPresent(Profile.self, forKey: .profile)
+        // A kind this version can't draw is the same as none, not a failed sign-in.
+        alien = try? values.decodeIfPresent(Companion.self, forKey: .alien)
+    }
 }

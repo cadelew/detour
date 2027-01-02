@@ -23,7 +23,7 @@ struct CrewPlanComposerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 CrewEyebrow(text: "Planning")
-                CrewTitle(text: isOwner ? "Find a time" : "See overlap", size: .title)
+                CrewTitle(text: isOwner ? "Make a plan" : "See overlap", size: .title)
                 CrewMutedText(text: "Suggestions use opted-in ranges only. Missing or expired availability never counts as free.")
                 content
             }
@@ -83,11 +83,11 @@ struct CrewPlanComposerView: View {
                     } label: {
                         Text("\(value)m")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(minutes == value ? Theme.forest : Theme.ink)
+                            .foregroundStyle(minutes == value ? Theme.plum : Theme.ink)
                             .frame(maxWidth: .infinity)
                             .frame(minHeight: CrewChrome.target)
-                            .background(minutes == value ? Theme.lime : Color.white.opacity(0.55))
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(minutes == value ? Theme.lime : Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     }
                     .accessibilityLabel("\(value) minutes")
                     .accessibilityAddTraits(minutes == value ? .isSelected : [])
@@ -99,15 +99,15 @@ struct CrewPlanComposerView: View {
     private var inferenceGate: some View {
         CrewCard {
             Text("Before you look")
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Theme.forest)
+                .font(Theme.title(.headline))
+                .foregroundStyle(Theme.plum)
             CrewMutedText(text: "A short list of overlapping times can imply when other members are free. Continue only if that inference is acceptable in this crew.")
             Toggle(isOn: $understoodInference) {
                 Text("I understand small-group inference")
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink)
             }
-            .tint(Theme.forest)
+            .tint(Theme.plum)
             .frame(minHeight: CrewChrome.target)
         }
     }
@@ -145,15 +145,15 @@ struct CrewPlanComposerView: View {
                     } label: {
                         CrewCard {
                             Text(CrewDate.displayRange(start: slot.start, end: slot.end))
-                                .font(.system(.title3, design: .serif).weight(.semibold))
-                                .foregroundStyle(Theme.forest)
+                                .font(Theme.title(.title3))
+                                .foregroundStyle(Theme.plum)
                             CrewMutedText(text: "\(slot.freeCount) people free for the whole slot")
                             if selectedStart == CrewDate.parse(slot.start) {
                                 CrewStatusChip(text: "Selected")
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SquishButtonStyle())
                     .disabled(!isOwner)
                     .accessibilityHint(isOwner ? "Selects this time for the poll" : "Overlap suggestion")
                 }
@@ -274,6 +274,7 @@ struct CrewPlanComposerView: View {
                 options: options
             )
             isSaving = false
+            Haptics.success()
             app.invalidate()
             dismiss()
         } catch {

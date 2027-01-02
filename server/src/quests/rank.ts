@@ -1,3 +1,4 @@
+import { coinsFor } from "./rewards.js";
 import type { CatalogMode } from "../core.js";
 import { haversineM, originPoint, totalMinutesFor } from "./geo.js";
 
@@ -28,10 +29,11 @@ export type Quest = {
   stepFree: boolean;
   safety: string;
   xp: number;
+  coins: number;
   reason: string;
 };
 
-export type Candidate = Omit<Quest, "distanceM" | "totalMinutes" | "reason"> & {
+export type Candidate = Omit<Quest, "distanceM" | "totalMinutes" | "reason" | "coins"> & {
   templateId: string;
   safe: boolean;
   visible: boolean;
@@ -176,6 +178,7 @@ export function rankQuests(input: RankInput): Quest[] {
         stepFree: candidate.stepFree,
         safety: candidate.safety,
         xp: candidate.xp,
+        coins: coinsFor(candidate.minutes),
         reason: reasonFor(input.profile, candidate.category),
       },
     });

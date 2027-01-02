@@ -8,6 +8,46 @@ final class LiveAPISmokeTests: XCTestCase {
         try await IsolatedSmoke.resetPersonas()
     }
 
+    func testDenRoundTripAgainstIsolatedLocalAPI() async throws {
+        let alex = try await signIn("alex")
+        let sam = try await signIn("sam")
+        let crew = try await CrewAPI.create(api: alex, name: "Porch Goblins")
+        let invite = try await CrewAPI.createInvite(api: alex, crewId: crew.id)
+        _ = try await CrewAPI.redeem(api: sam, token: invite.token)
+
+        let catalog: QuestCatalog = try await PersonalAPI.quests(alex)
+        let quest = try XCTUnwrap(catalog.quests.first)
+        let session = try await PersonalAPI.accept(alex, questId: quest.id, key: UUID().uuidString.lowercased())
+        let memory = try await PersonalAPI.complete(alex, sessionId: session.id).memory
+        let photo = try DenLogic.uploadJPEG(from: XCTUnwrap(UIImage(named: "DetourFood")?.jpegData(compressionQuality: 1)))
+        let shared = try await DenAPI.share(
+            api: alex, crewId: crew.id, memoryId: memory.id, caption: "It was a croissant.", photo: photo
+        )
+        XCTAssertEqual(shared.energy, 20)
+        let lore = try XCTUnwrap(shared.lore.first)
+
+        let samPhoto = try await DenAPI.photo(api: sam, loreId: lore.id)
+        XCTAssertNotNil(UIImage(data: samPhoto))
+        let voted = try await DenAPI.voteCanon(api: sam, loreId: lore.id)
+        XCTAssertEqual(voted.lore.first?.canon, true)
+        XCTAssertEqual(voted.energy, 30)
+        let removed = try await DenAPI.remove(api: alex, loreId: lore.id)
+        XCTAssertTrue(removed.lore.isEmpty)
+        XCTAssertEqual(removed.energy, 30)
+    }
+
+    private func signIn(_ persona: String) async throws -> APIClient {
+        let client = APIClient(baseURL: IsolatedSmoke.baseURL)
+        let login: DevLoginResponse = try await client.send(
+            "POST", "/dev/login", body: DevLoginRequest(persona: persona, adult: true)
+        )
+        client.setToken(login.token)
+        var profile = Profile.defaults
+        profile.handle = persona
+        let _: Me = try await client.send("PUT", "/me", body: profile)
+        return client
+    }
+
     func testSwiftClientAgainstIsolatedLocalAPI() async throws {
         let alex = APIClient(baseURL: IsolatedSmoke.baseURL)
         let sam = APIClient(baseURL: IsolatedSmoke.baseURL)

@@ -18,8 +18,6 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                CalendarControlsView()
-
                 if showFilters {
                     PersonalFilterBar(
                         showCategory: false,
@@ -33,7 +31,7 @@ struct TodayView: View {
 
                 content
             }
-            .padding(16)
+            .tabPagePadding()
         }
         .journalScreen()
         .navigationBarTitleDisplayMode(.inline)
@@ -45,35 +43,31 @@ struct TodayView: View {
         }
         .refreshable {
             await calendar.refresh()
+            await app.stats.refresh(app.api)
             await load()
         }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
-                DetourWordmark()
-                Spacer(minLength: 8)
-                if let feed {
-                    Text(PersonalFormatting.xp(feed.totalXP))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.forest)
-                        .accessibilityLabel("\(feed.totalXP) XP collected")
-                }
+            TopBar()
+
+            AlienHomeRoom(companion: app.companion, stage: GrowthStage.at(xp: feed?.totalXP ?? 0))
+
+            if let feed {
+                StageBar(xp: feed.totalXP)
             }
 
-            HighlighterHeadline(leading: "Make today", prefix: "a ", highlight: "detour.")
-
             HStack {
-                Text(windowCopy)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink.opacity(0.74))
+                Text("Quests")
+                    .font(Theme.title(.title2))
+                    .foregroundStyle(Theme.ink)
                 Spacer()
-                Button(showFilters ? "Hide window" : "Adjust window") {
+                Button(showFilters ? "Done" : "Adjust") {
                     showFilters.toggle()
                 }
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
                 .frame(minHeight: 44)
                 .accessibilityLabel(showFilters ? "Hide window controls" : "Adjust time and budget")
             }
@@ -110,45 +104,20 @@ struct TodayView: View {
                         NavigationLink(value: PersonalRoute.session(active)) {
                             ActiveSessionCard(session: active, now: context.date)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SquishButtonStyle())
                     }
                 }
 
                 if feed.quests.isEmpty {
                     emptyFits
                 } else {
-                    if let featured = feed.quests.first, feed.active == nil {
-                        NavigationLink(value: PersonalRoute.quest(featured.id)) {
-                            QuestPhotoHero(
-                                quest: featured,
-                                photoName: "DetourHero"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    let rest = feed.active == nil ? Array(feed.quests.dropFirst()) : feed.quests
-                    if !rest.isEmpty {
-                        Text(feed.active == nil ? "More ways to spend the time" : "After this quest")
-                            .font(.system(.title3, design: .serif))
-                            .foregroundStyle(Theme.ink)
-
-                        VStack(spacing: 0) {
-                            ForEach(rest) { quest in
-                                NavigationLink(value: PersonalRoute.quest(quest.id)) {
-                                    CompactQuestRow(quest: quest)
-                                }
-                                .buttonStyle(.plain)
-                                if quest.id != rest.last?.id {
-                                    Hairline()
-                                }
+                    VStack(spacing: 10) {
+                        ForEach(feed.quests.prefix(3)) { quest in
+                            NavigationLink(value: PersonalRoute.quest(quest.id)) {
+                                CompactQuestRow(quest: quest)
                             }
+                            .buttonStyle(SquishButtonStyle())
                         }
-                    } else if feed.active != nil, let only = feed.quests.first {
-                        NavigationLink(value: PersonalRoute.quest(only.id)) {
-                            CompactQuestRow(quest: only)
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -158,54 +127,33 @@ struct TodayView: View {
 
     @ViewBuilder
     private var calendarStatus: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if calendar.freeNowMinutes == 0 {
-                Text("You're busy right now. Later gaps are not available yet.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-            } else if let minutes = calendar.freeNowMinutes {
+        if calendar.freeNowMinutes == 0 {
+            Text("Busy now")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.plum)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.white, in: Capsule())
+        } else if let minutes = calendar.freeNowMinutes {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Calendar shows \(minutes) free minutes right now.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.ink)
+                QuietButton(title: "Use manual time") {
+                    calendar.disconnect()
+                }
             }
-
-            if let next = calendar.nextFree {
-                Text("Next free gap: \(PersonalFormatting.intervalDay(next)), \(PersonalFormatting.intervalClock(next)). That later window is not available now.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink.opacity(0.74))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            QuietButton(title: "Use manual time") {
-                calendar.disconnect()
-            }
+            .paperCard()
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.lime.opacity(0.22))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var emptyFits: some View {
         StatusPanel(
-            title: calendar.freeNowMinutes == 0 ? "Nothing fits this busy moment" : "Nothing fits this window",
-            message: calendar.freeNowMinutes == 0
-                ? "Today still keeps your active quest and XP. Try a shorter task after this busy block, or switch to manual time."
-                : "Try a longer window or a 15-minute quest. Detour only shows tasks that still fit.",
+            title: "Nothing fits this window",
+            message: "Try a longer window or a 15-minute quest.",
             retryTitle: "Adjust window",
             retry: { showFilters = true }
         )
-    }
-
-    private var windowCopy: String {
-        if let free = calendar.freeNowMinutes {
-            let window = PersonalLogic.effectiveWindow(profileMinutes: app.profile.minutes, freeNowMinutes: free)
-            if free == 0 {
-                return "Busy now · profile window \(app.profile.minutes) min"
-            }
-            return "Fits \(window) minutes right now."
-        }
-        return PersonalFormatting.windowCopy(app.profile.minutes)
     }
 
     private var loadToken: String {
@@ -277,8 +225,8 @@ struct PersonalDestination: View {
             QuestDetailView(questId: id)
         case .session(let session):
             QuestSessionView(session: session)
-        case .completion(let memory, let totalXP):
-            CompletionView(memory: memory, totalXP: totalXP)
+        case .completion(let memory, let totalXP, let coins):
+            CompletionView(memory: memory, totalXP: totalXP, coins: coins)
         case .memory(let memory):
             MemoryDetailView(memory: memory)
         case .recap:

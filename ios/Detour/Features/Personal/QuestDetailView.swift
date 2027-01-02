@@ -63,7 +63,7 @@ struct QuestDetailView: View {
             subtitle: quest.place
         )
 
-        QuestPhotoHero(quest: quest, height: 240)
+        QuestHero(quest: quest, opens: false)
 
         if let coordinate = quest.coordinate {
             Map(initialPosition: .region(MKCoordinateRegion(
@@ -72,14 +72,14 @@ struct QuestDetailView: View {
             ))) {
                 Annotation(quest.place, coordinate: CLLocationCoordinate2D(latitude: coordinate.lat, longitude: coordinate.lng)) {
                     Circle()
-                        .fill(Theme.forest)
+                        .fill(Theme.plum)
                         .frame(width: 16, height: 16)
                         .overlay(Circle().stroke(Theme.lime, lineWidth: 3))
                 }
             }
             .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
             .frame(height: 180)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             .allowsHitTesting(false)
             .accessibilityLabel("Map of \(quest.place)")
         }
@@ -107,27 +107,24 @@ struct QuestDetailView: View {
             fact("Reward", PersonalFormatting.xp(quest.xp))
         }
         .padding(16)
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.forest.opacity(0.16), lineWidth: 1)
-        )
+        .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
 
         VStack(alignment: .leading, spacing: 8) {
             Text("Why this fits")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             Text(quest.reason)
                 .font(.body)
-                .foregroundStyle(Theme.forest)
+                .foregroundStyle(Theme.plum)
         }
 
         VStack(alignment: .leading, spacing: 8) {
             Text("Safety")
-                .font(.system(.title3, design: .serif))
+                .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             Text(quest.safety)
                 .font(.body)
-                .foregroundStyle(Theme.ink.opacity(0.84))
+                .foregroundStyle(Theme.inkSoft)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
@@ -143,13 +140,9 @@ struct QuestDetailView: View {
         if let active, active.quest.id == quest.id {
             NavigationLink(value: PersonalRoute.session(active)) {
                 Text("Continue this quest")
-                    .font(.headline)
-                    .foregroundStyle(Theme.forest)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.lime)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .buttonFace()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SquishButtonStyle())
         } else if let active {
             StatusPanel(
                 title: "Another quest is already open",
@@ -159,7 +152,7 @@ struct QuestDetailView: View {
             )
         } else if !PersonalLogic.fits(quest, profile: app.profile, freeNowMinutes: calendar.freeNowMinutes) {
             StatusPanel(
-                title: calendar.freeNowMinutes == 0 ? "This does not fit a busy moment" : "This no longer fits right now",
+                title: "This no longer fits right now",
                 message: "Detour rechecks the current window before starting. A later calendar gap is not available now.",
                 retryTitle: calendar.freeNowMinutes == nil ? "Back" : "Use manual time",
                 retry: {
@@ -176,7 +169,7 @@ struct QuestDetailView: View {
             }
             Text("Accepting starts a two-hour window. You can leave it later. Completion is a self-confirm, not verified attendance.")
                 .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.72))
+                .foregroundStyle(Theme.inkSoft)
         }
     }
 
@@ -184,7 +177,7 @@ struct QuestDetailView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(Theme.ink.opacity(0.7))
+                .foregroundStyle(Theme.inkSoft)
             Spacer()
             Text(value)
                 .font(.body.weight(.semibold))
@@ -238,6 +231,7 @@ struct QuestDetailView: View {
             guard userId == app.userId else { return }
             PersonalAcceptKeys.shared.clear(questId: quest.id)
             app.invalidate()
+            Haptics.success()
             acceptedSession = session
         } catch {
             guard userId == app.userId else { return }

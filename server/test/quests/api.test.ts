@@ -116,7 +116,7 @@ describe("quest discovery", () => {
       id: CAMPUS_QUEST,
       category: "outdoors",
       minutes: 15,
-      xp: 50,
+      xp: 25,
       costCents: 0,
       lat: ORIGINS.campus.lat,
       lng: ORIGINS.campus.lng,
@@ -220,8 +220,8 @@ describe("sessions, ledger, and journal", () => {
       method: "self",
     });
     expect(first.status).toBe(200);
-    expect(first.body.memory.xpAwarded).toBe(50);
-    expect(first.body.totalXP).toBe(50);
+    expect(first.body.memory.xpAwarded).toBe(25);
+    expect(first.body.totalXP).toBe(25);
     expect(first.body.memory.questId).toBe(CAMPUS_QUEST);
 
     const retry = await json(alex.token, "POST", `/sessions/${accepted.body.id}/complete`, {
@@ -229,7 +229,7 @@ describe("sessions, ledger, and journal", () => {
     });
     expect(retry.status).toBe(200);
     expect(retry.body.memory.id).toBe(first.body.memory.id);
-    expect(retry.body.totalXP).toBe(50);
+    expect(retry.body.totalXP).toBe(25);
 
     const closed = await json(alex.token, "DELETE", `/sessions/${accepted.body.id}`);
     expect(closed.status).toBe(409);
@@ -241,7 +241,7 @@ describe("sessions, ledger, and journal", () => {
     expect(recap.body).toMatchObject({
       month: "2027-01",
       count: 1,
-      xp: 50,
+      xp: 25,
       topCategory: "outdoors",
     });
   });
@@ -253,7 +253,7 @@ describe("sessions, ledger, and journal", () => {
     const firstDone = await json(alex.token, "POST", `/sessions/${first.body.id}/complete`, {
       method: "self",
     });
-    expect(firstDone.body.memory.xpAwarded).toBe(50);
+    expect(firstDone.body.memory.xpAwarded).toBe(25);
 
     ctx.setNow(new Date("2027-01-16T07:55:00.000Z"));
     const second = await json(alex.token, "POST", `/quests/${CAMPUS_QUEST}/accept`, {}, randomUUID());
@@ -261,15 +261,47 @@ describe("sessions, ledger, and journal", () => {
       method: "self",
     });
     expect(secondDone.body.memory.xpAwarded).toBe(0);
-    expect(secondDone.body.totalXP).toBe(50);
+    expect(secondDone.body.totalXP).toBe(25);
 
     ctx.setNow(new Date("2027-01-16T08:00:00.000Z"));
     const third = await json(alex.token, "POST", `/quests/${CAMPUS_QUEST}/accept`, {}, randomUUID());
     const thirdDone = await json(alex.token, "POST", `/sessions/${third.body.id}/complete`, {
       method: "self",
     });
-    expect(thirdDone.body.memory.xpAwarded).toBe(50);
-    expect(thirdDone.body.totalXP).toBe(100);
+    expect(thirdDone.body.memory.xpAwarded).toBe(25);
+    expect(thirdDone.body.totalXP).toBe(50);
+  });
+
+  it("pays coins once, sells a coat once, and refuses coats you don't own", async () => {
+    const alex = await ctx.login("alex");
+    const wear = (coat: string) =>
+      json(alex.token, "PUT", "/me/alien", { alien: "sunny", coat, name: "Pip" });
+    expect((await wear("moss")).status).toBe(200);
+    expect((await wear("grape")).body.error.code).toBe("not_owned");
+
+    const poor = await json(alex.token, "POST", "/shop/coats/bubblegum/buy", {});
+    expect(poor.body.error.code).toBe("not_enough_coins");
+
+    const accepted = await json(alex.token, "POST", `/quests/${CAMPUS_QUEST}/accept`, {}, randomUUID());
+    const path = `/sessions/${accepted.body.id}/complete`;
+    const done = await json(alex.token, "POST", path, { method: "self" });
+    // A first detour always covers the cheapest coat, plus nothing for the retry.
+    expect(done.body.coinsAwarded).toBeGreaterThanOrEqual(60);
+    expect((await json(alex.token, "POST", path, { method: "self" })).body.coinsAwarded).toBe(0);
+    const coins = done.body.coinsAwarded;
+
+    // Already wearing moss, so it is owned and buying it costs nothing.
+    expect((await json(alex.token, "POST", "/shop/coats/moss/buy", {})).body.coins).toBe(coins);
+    await ctx.db.query(
+      `INSERT INTO coin_ledger (id, user_id, amount, reason, day, created_at)
+       VALUES ($1, $2, 100, 'quest', '2027-01-01', now())`,
+      [randomUUID(), alex.id],
+    );
+    const bought = await json(alex.token, "POST", "/shop/coats/grape/buy", {});
+    expect(bought.body.coins).toBe(coins + 100 - 120);
+    expect(bought.body.ownedCoats).toEqual(["original", "grape", "moss"]);
+    expect((await json(alex.token, "POST", "/shop/coats/grape/buy", {})).body.coins).toBe(coins + 100 - 120);
+    expect((await wear("grape")).status).toBe(200);
   });
 
   it("rejects completing an expired session", async () => {
@@ -367,8 +399,8 @@ describe("idempotency and concurrency", () => {
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
     expect(a.body.memory.id).toBe(b.body.memory.id);
-    expect(a.body.totalXP).toBe(50);
-    expect(b.body.totalXP).toBe(50);
+    expect(a.body.totalXP).toBe(25);
+    expect(b.body.totalXP).toBe(25);
     const memories = await json(alex.token, "GET", "/memories");
     expect(memories.body.memories).toHaveLength(1);
   });

@@ -5,266 +5,231 @@ struct CrewAvailabilityView: View {
 
     let crewId: String
 
-    @State private var grant: Grant?
-    @State private var drafts: [DraftInterval] = []
+    private enum Mode: String, CaseIterable {
+        case mine = "My times"
+        case group = "Everyone"
+    }
+
+    private struct Drag {
+        let anchor: TimeGrid.Cell
+        let base: Set<TimeGrid.Cell>
+        let on: Bool
+    }
+
+    @State private var grid = TimeGrid()
+    @State private var mode = Mode.mine
+    @State private var selected: Set<TimeGrid.Cell> = []
+    @State private var saved: Set<TimeGrid.Cell> = []
+    @State private var counts: [TimeGrid.Cell: Int] = [:]
+    @State private var respondedCount = 0
+    @State private var drag: Drag?
     @State private var isLoading = true
-    @State private var errorMessage: String?
-    @State private var staleMessage: String?
-    @State private var actionMessage: String?
-    @State private var understoodInference = false
     @State private var isWorking = false
-    @State private var confirmRevoke = false
-    @State private var editorStart = Date()
-    @State private var editorEnd = Date()
+    @State private var message: String?
+
+    private let hourWidth: CGFloat = 38
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                CrewEyebrow(text: "Manual availability")
-                CrewTitle(text: "Share free time", size: .title)
-                CrewBodyText(text: "Enter ranges when you are free. Crew sharing stays manual and separate from personal calendar sync. Crewmates never see these ranges — only aggregate overlap.")
-                inferenceCard
-                content
+        VStack(spacing: 12) {
+            Picker("View", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            .padding(CrewChrome.margin)
-        }
-        .crewScreen()
-        .navigationTitle("Availability")
-        .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await load(showSpinner: false) }
-        .task(id: "\(app.userId)-\(app.revision)") { await load(showSpinner: grant == nil) }
-        .onAppear { resetEditorDefaults() }
-        .confirmationDialog("Stop sharing availability?", isPresented: $confirmRevoke, titleVisibility: .visible) {
-            Button("Revoke availability", role: .destructive) {
-                Task { await revoke() }
-            }
-            Button("Keep sharing", role: .cancel) {}
-        } message: {
-            Text("Your ranges leave this crew immediately. Suggestions will treat you as unknown, not free.")
-        }
-    }
+            .pickerStyle(.segmented)
 
-    private var inferenceCard: some View {
-        CrewCard {
-            Text("Small groups can leak timing")
-                .font(.system(.headline, design: .serif))
-                .foregroundStyle(Theme.forest)
-            CrewMutedText(text: "With a few people, a suggested slot can imply when others are free. Only share times you are willing for crewmates to infer.")
-            Toggle(isOn: $understoodInference) {
-                Text("I understand overlap can imply someone else's free time")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
+            if let message {
+                CrewBanner(text: message)
             }
-            .tint(Theme.forest)
-            .frame(minHeight: CrewChrome.target)
-        }
-    }
 
-    @ViewBuilder
-    private var content: some View {
-        if isLoading && grant == nil {
-            CrewLoadingState(label: "Loading your ranges")
-        } else if let errorMessage, grant == nil {
-            CrewBanner(text: errorMessage) {
-                Task { await load(showSpinner: true) }
-            }
-        } else {
-            if let staleMessage {
-                CrewBanner(text: staleMessage) {
-                    Task { await load(showSpinner: false) }
-                }
-            }
-            if let actionMessage {
-                CrewBanner(text: actionMessage)
-            }
-            currentGrant
-            editor
-            saveControls
-        }
-    }
-
-    @ViewBuilder
-    private var currentGrant: some View {
-        if let grant, CrewLogic.hasOptedIn(grant) {
-            CrewCard {
-                Text("Currently shared")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.forest)
-                if let updatedAt = grant.updatedAt {
-                    CrewMutedText(text: "Updated \(CrewDate.displayDateTime(updatedAt))")
-                }
-                ForEach(grant.intervals, id: \.self) { interval in
-                    CrewMutedText(text: CrewDate.displayRange(start: interval.start, end: interval.end))
-                }
-            }
-        } else if grant != nil {
-            CrewEmptyState(
-                title: "Not opted in",
-                detail: "Add one or more ranges, then save to share them with this crew only."
-            )
-        }
-    }
-
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CrewEyebrow(text: "Ranges to save")
-            if drafts.isEmpty {
-                CrewMutedText(text: "No ranges in this draft yet.")
+            if isLoading {
+                CrewLoadingState(label: "Loading times")
+                Spacer()
             } else {
-                ForEach(drafts) { draft in
-                    CrewCard {
-                        Text(CrewDate.displayRange(start: draft.start, end: draft.end))
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                        CrewSecondaryButton(title: "Remove range", role: .destructive) {
-                            drafts.removeAll { $0.id == draft.id }
+                dayHeader
+                cells
+                footer
+            }
+        }
+        .padding(CrewChrome.margin)
+        .crewScreen()
+        .navigationTitle("When are you free?")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(app.userId)-\(crewId)") { await load() }
+    }
+
+    private var dayHeader: some View {
+        HStack(spacing: 3) {
+            Color.clear.frame(width: hourWidth, height: 1)
+            ForEach(Array(grid.days.enumerated()), id: \.offset) { _, day in
+                VStack(spacing: 0) {
+                    Text(day, format: .dateTime.weekday(.abbreviated)).font(.caption2.weight(.bold))
+                    Text(day, format: .dateTime.day()).font(.callout.weight(.bold))
+                }
+                .foregroundStyle(Theme.plum)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var cells: some View {
+        GeometryReader { geometry in
+            let rowHeight = geometry.size.height / CGFloat(TimeGrid.hours.count)
+            let columnWidth = (geometry.size.width - hourWidth) / CGFloat(TimeGrid.dayCount)
+            VStack(spacing: 0) {
+                ForEach(Array(TimeGrid.hours.enumerated()), id: \.offset) { row, hour in
+                    HStack(spacing: 0) {
+                        Text(hourLabel(hour))
+                            .font(.caption2)
+                            .foregroundStyle(Theme.inkSoft)
+                            .frame(width: hourWidth, alignment: .leading)
+                        ForEach(0..<TimeGrid.dayCount, id: \.self) { day in
+                            cellView(TimeGrid.Cell(day: day, row: row))
+                                .padding(1.5)
+                                .frame(width: columnWidth, height: rowHeight)
                         }
                     }
                 }
             }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard mode == .mine, !isWorking else { return }
+                        let column = Int((value.location.x - hourWidth) / columnWidth)
+                        let row = Int(value.location.y / rowHeight)
+                        let cell = TimeGrid.Cell(
+                            day: min(max(column, 0), TimeGrid.dayCount - 1),
+                            row: min(max(row, 0), TimeGrid.hours.count - 1)
+                        )
+                        if drag == nil {
+                            guard value.startLocation.x >= hourWidth else { return }
+                            drag = Drag(anchor: cell, base: selected, on: !selected.contains(cell))
+                        }
+                        if let drag {
+                            selected = TimeGrid.paint(drag.base, from: drag.anchor, to: cell, on: drag.on)
+                        }
+                    }
+                    .onEnded { _ in drag = nil }
+            )
+            .sensoryFeedback(.selection, trigger: selected)
+        }
+    }
 
-            CrewCard {
-                Text("Add a range")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                DatePicker(
-                    "Starts",
-                    selection: $editorStart,
-                    in: editorBounds,
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .environment(\.timeZone, .autoupdatingCurrent)
-                .frame(minHeight: CrewChrome.target)
-                DatePicker(
-                    "Ends",
-                    selection: $editorEnd,
-                    in: editorBounds,
-                    displayedComponents: [.date, .hourAndMinute]
-                )
-                .environment(\.timeZone, .autoupdatingCurrent)
-                .frame(minHeight: CrewChrome.target)
-                CrewMutedText(text: "Times use your device zone, snap to 15-minute marks, and stay inside the next 7 days.")
-                CrewSecondaryButton(title: "Add range", enabled: drafts.count < CrewLogic.intervalMax) {
-                    addDraft()
+    private func cellView(_ cell: TimeGrid.Cell) -> some View {
+        let open = grid.interval(cell)
+        let count = counts[cell] ?? 0
+        let isMine = selected.contains(cell)
+        let fill: Color = if open == nil {
+            Theme.inkSoft.opacity(0.06)
+        } else if mode == .mine {
+            isMine ? Theme.plum : Theme.plum.opacity(0.1)
+        } else {
+            count == 0 ? Theme.plum.opacity(0.1) : Theme.plum.opacity(0.25 + 0.75 * Double(count) / Double(max(respondedCount, 2)))
+        }
+        return RoundedRectangle(cornerRadius: 6)
+            .fill(fill)
+            .overlay {
+                if mode == .group, count > 0 {
+                    Text("\(count)").font(.caption2.weight(.bold)).foregroundStyle(.white)
                 }
             }
-        }
+            .accessibilityElement()
+            .accessibilityLabel(open.map { CrewDate.displayDateTime($0.start) } ?? "Past")
+            .accessibilityValue(mode == .mine ? (isMine ? "Free" : "Not marked") : "\(count) free")
+            .accessibilityAddTraits(mode == .mine && open != nil ? .isButton : [])
+            .accessibilityAction {
+                guard mode == .mine, open != nil else { return }
+                selected.formSymmetricDifference([cell])
+            }
+            .accessibilityHidden(open == nil)
     }
 
-    private var saveControls: some View {
-        VStack(spacing: 10) {
-            CrewPrimaryButton(
-                title: isWorking ? "Saving…" : "Save and opt in",
-                enabled: canSave
-            ) {
-                Task { await save() }
-            }
-            if grant.map(CrewLogic.hasOptedIn) == true {
-                CrewSecondaryButton(title: "Revoke availability", role: .destructive, enabled: !isWorking) {
-                    confirmRevoke = true
+    @ViewBuilder
+    private var footer: some View {
+        if mode == .mine {
+            HStack(spacing: 10) {
+                CrewSecondaryButton(title: "Use calendar", enabled: !isWorking) {
+                    Task { await fillFromCalendar() }
+                }
+                CrewPrimaryButton(title: isWorking ? "Saving…" : "Save", enabled: selected != saved && !isWorking) {
+                    Task { await save() }
                 }
             }
+        } else {
+            Text(respondedCount < 2 ? "Waiting for one more person" : "\(respondedCount) people added times")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.inkSoft)
+                .frame(minHeight: CrewChrome.target)
         }
     }
 
-    private var editorBounds: ClosedRange<Date> {
-        let now = Date()
-        let start = CrewDate.nextQuarterUTC(from: now)
-        let end = CrewDate.horizonEnd(from: now)
-        return start...end
-    }
-
-    private var canSave: Bool {
-        understoodInference && !drafts.isEmpty && !isWorking
-    }
-
-    private func resetEditorDefaults() {
-        let start = CrewDate.nextQuarterUTC(from: Date())
-        editorStart = start
-        editorEnd = start.addingTimeInterval(60 * 60)
-    }
-
-    private func addDraft() {
-        actionMessage = nil
-        let start = CrewDate.roundUpToUTCQuarter(editorStart)
-        var end = CrewDate.roundUpToUTCQuarter(editorEnd)
-        if end <= start {
-            end = start.addingTimeInterval(15 * 60)
-        }
-        let interval = TimeIntervalDTO(start: CrewDate.format(start), end: CrewDate.format(end))
-        if let message = CrewLogic.intervalValidationMessage([interval], now: Date()) {
-            actionMessage = message
-            return
-        }
-        drafts.append(DraftInterval(start: interval.start, end: interval.end))
-        editorStart = end
-        editorEnd = end.addingTimeInterval(60 * 60)
+    private func hourLabel(_ hour: Int) -> String {
+        let twelve = hour % 12 == 0 ? 12 : hour % 12
+        return "\(twelve)\(hour < 12 ? "a" : "p")"
     }
 
     @MainActor
-    private func load(showSpinner: Bool) async {
-        if showSpinner { isLoading = true }
+    private func load() async {
+        grid = TimeGrid()
         do {
-            let loaded = try await CrewAPI.availability(api: app.api, crewId: crewId)
-            grant = loaded
-            if drafts.isEmpty {
-                drafts = loaded.intervals.map { DraftInterval(start: $0.start, end: $0.end) }
-            }
-            errorMessage = nil
-            staleMessage = nil
-            isLoading = false
+            let grant = try await CrewAPI.availability(api: app.api, crewId: crewId)
+            saved = grid.cells(coveredBy: grant.intervals)
+            selected = saved
+            try await loadCounts()
+            message = nil
         } catch {
-            let failure = CrewFailure.from(error)
-            isLoading = false
-            if grant != nil {
-                staleMessage = "Couldn't refresh. Showing the last loaded ranges. \(failure.message)"
-            } else {
-                errorMessage = failure.message
-            }
+            message = CrewFailure.from(error).message
         }
+        isLoading = false
+    }
+
+    @MainActor
+    private func loadCounts() async throws {
+        let open = grid.openCells
+        guard !open.isEmpty else { return }
+        let wanted = open.compactMap { cell in
+            grid.interval(cell).map { TimeIntervalDTO(start: CrewDate.format($0.start), end: CrewDate.format($0.end)) }
+        }
+        let overlap = try await CrewAPI.overlap(api: app.api, crewId: crewId, cells: wanted)
+        counts = Dictionary(uniqueKeysWithValues: zip(open, overlap.counts))
+        respondedCount = overlap.respondedCount
+    }
+
+    @MainActor
+    private func fillFromCalendar() async {
+        let open = grid.openCells.compactMap(grid.interval)
+        guard let start = open.map(\.start).min(), let end = open.map(\.end).max() else { return }
+        guard let busy = await app.calendarAvailability.busySpans(in: DateInterval(start: start, end: end)) else {
+            message = "Calendar access is off. Turn it on in the Settings app."
+            return
+        }
+        message = nil
+        selected = grid.cells(freeOf: busy)
     }
 
     @MainActor
     private func save() async {
-        let intervals = drafts.map { TimeIntervalDTO(start: $0.start, end: $0.end) }
-        if let message = CrewLogic.intervalValidationMessage(intervals, now: Date()) {
-            actionMessage = message
+        // Rebuilt at save time so an hour that has just passed isn't sent.
+        grid = TimeGrid()
+        let ranges = grid.ranges(for: selected)
+        guard ranges.count <= CrewLogic.intervalMax else {
+            message = "That's too many separate blocks. Join a few up."
             return
         }
         isWorking = true
-        actionMessage = nil
+        message = nil
         do {
-            let saved = try await CrewAPI.putAvailability(api: app.api, crewId: crewId, intervals: intervals)
-            grant = saved
-            drafts = saved.intervals.map { DraftInterval(start: $0.start, end: $0.end) }
-            isWorking = false
+            if ranges.isEmpty {
+                _ = try await CrewAPI.revokeAvailability(api: app.api, crewId: crewId)
+            } else {
+                _ = try await CrewAPI.putAvailability(api: app.api, crewId: crewId, intervals: ranges)
+            }
+            selected = selected.filter { grid.interval($0) != nil }
+            saved = selected
+            try await loadCounts()
             app.invalidate()
         } catch {
-            isWorking = false
-            actionMessage = CrewFailure.from(error).message
+            message = CrewFailure.from(error).message
         }
+        isWorking = false
     }
-
-    @MainActor
-    private func revoke() async {
-        isWorking = true
-        actionMessage = nil
-        do {
-            _ = try await CrewAPI.revokeAvailability(api: app.api, crewId: crewId)
-            grant = CrewLogic.emptyGrant()
-            drafts = []
-            understoodInference = false
-            isWorking = false
-            app.invalidate()
-        } catch {
-            isWorking = false
-            actionMessage = CrewFailure.from(error).message
-        }
-    }
-}
-
-private struct DraftInterval: Identifiable, Equatable {
-    let id = UUID()
-    var start: String
-    var end: String
 }

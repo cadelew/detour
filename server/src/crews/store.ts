@@ -1,6 +1,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { ApiError } from "../core.js";
+import { alienFromRow, type AlienColumns } from "../accounts.js";
+import { ApiError, type Alien } from "../core.js";
 import type { SQL } from "../db.js";
+import { isPro } from "../billing.js";
+import { crewSize, limitsFor, type CrewLimits } from "./limits.js";
 import {
   INVITE_TTL_MS,
   RATE_LIMIT,
@@ -17,7 +20,7 @@ import {
 } from "./time.js";
 import { coveringCount, displayedFreeCount, type MemberGrant } from "./slots.js";
 
-export type Member = { id: string; handle: string };
+export type Member = { id: string; handle: string; alien: Alien | null };
 export type InviteInfo = { id: string; expiresAt: string };
 export type PlanOption = { id: string; label: string; votes: number };
 export type Plan = {
@@ -41,11 +44,13 @@ export type Crew = {
   members: Member[];
   invites: InviteInfo[];
   plans: Plan[];
+  pro: boolean;
+  maxMembers: number;
 };
 export type Grant = { intervals: Interval[]; updatedAt: string | null };
 
 type CrewRow = { id: string; name: string; ownerId: string };
-type MemberRow = { id: string; handle: string | null };
+type MemberRow = AlienColumns & { id: string; handle: string | null };
 type InviteRow = { id: string; expiresAt: unknown };
 type PlanRow = {
   id: string;
@@ -105,6 +110,17 @@ export async function lockCrew(sql: SQL, crewId: string): Promise<CrewRow> {
   const crew = rows[0];
   if (!crew) notFound("Crew not found");
   return crew;
+}
+
+/**
+ * Lock order: rate limit, then users (by id), then crews. It holds a person's limits still while
+ * they are checked. NO KEY UPDATE leaves the foreign key checks of other writes free to run.
+ */
+export async function lockUsers(sql: SQL, userIds: string[]): Promise<void> {
+  await sql.query(
+    `SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id ASC FOR NO KEY UPDATE`,
+    [userIds],
+  );
 }
 
 export async function requireMember(
@@ -200,6 +216,7 @@ export async function hitRateLimit(
   userId: string,
   bucket: string,
   now: Date,
+  limit = RATE_LIMIT,
 ): Promise<void> {
   const nowIso = now.toISOString();
   const rows = await sql.query<{ windowStart: unknown; hitCount: unknown }>(
@@ -232,7 +249,7 @@ export async function hitRateLimit(
     return;
   }
   const hits = asInt(existing.hitCount);
-  if (hits >= RATE_LIMIT) {
+  if (hits >= limit) {
     const retryAfter = Math.max(1, Math.ceil((RATE_WINDOW_MS - elapsed) / 1000));
     const error = new ApiError(429, "rate_limited", "Too many requests") as ApiError & {
       retryAfter: number;
@@ -270,21 +287,43 @@ export async function purgeMemberContributions(
     [crewId, userId],
   );
   await sql.query(
+    `DELETE FROM den_votes
+     WHERE user_id = $2
+       AND lore_id IN (SELECT id FROM den_lore WHERE crew_id = $1)`,
+    [crewId, userId],
+  );
+  // Photos cascade with their lore, so leaving a crew takes your pictures with you.
+  await sql.query(
+    `DELETE FROM den_lore WHERE crew_id = $1 AND user_id = $2`,
+    [crewId, userId],
+  );
+  await sql.query(
     `DELETE FROM crew_members WHERE crew_id = $1 AND user_id = $2`,
     [crewId, userId],
   );
 }
 
-async function loadMembers(sql: SQL, crewId: string): Promise<Member[]> {
-  const rows = await sql.query<MemberRow>(
-    `SELECT u.id AS id, u.handle AS handle
+/** The members, and whether any of them makes this a Pro crew. */
+async function loadMembers(
+  sql: SQL,
+  crewId: string,
+  now: Date,
+): Promise<{ members: Member[]; pro: boolean }> {
+  const rows = await sql.query<MemberRow & { pro: boolean | null }>(
+    `SELECT u.id AS id, u.handle AS handle, u.alien_kind AS "alienKind",
+            u.alien_coat AS "alienCoat", u.alien_name AS "alienName",
+            p.active_until > $2 AS pro
      FROM crew_members m
      INNER JOIN users u ON u.id = m.user_id
+     LEFT JOIN pro_status p ON p.user_id = m.user_id
      WHERE m.crew_id = $1
      ORDER BY u.id ASC`,
-    [crewId],
+    [crewId, now.toISOString()],
   );
-  return rows.map((row) => ({ id: row.id, handle: row.handle ?? "" }));
+  return {
+    members: rows.map((row) => ({ id: row.id, handle: row.handle ?? "", alien: alienFromRow(row) })),
+    pro: rows.some((row) => row.pro === true),
+  };
 }
 
 async function loadInvites(
@@ -486,13 +525,16 @@ export async function loadCrew(
   now: Date,
 ): Promise<Crew> {
   const crew = await requireMember(sql, crewId, viewerId);
+  const { members, pro } = await loadMembers(sql, crewId, now);
   return {
     id: crew.id,
     name: crew.name,
     ownerId: crew.ownerId,
-    members: await loadMembers(sql, crewId),
+    members,
     invites: await loadInvites(sql, crewId, crew.ownerId === viewerId, now),
     plans: await loadPlans(sql, crewId, viewerId, now),
+    pro,
+    maxMembers: crewSize(pro),
   };
 }
 
@@ -500,7 +542,7 @@ export async function listCrews(
   sql: SQL,
   viewerId: string,
   now: Date,
-): Promise<Crew[]> {
+): Promise<{ crews: Crew[]; limits: CrewLimits }> {
   const rows = await sql.query<{ id: string }>(
     `SELECT c.id AS id
      FROM crews c
@@ -511,7 +553,7 @@ export async function listCrews(
   );
   const crews: Crew[] = [];
   for (const row of rows) crews.push(await loadCrew(sql, row.id, viewerId, now));
-  return crews;
+  return { crews, limits: limitsFor(await isPro(sql, viewerId, now), crews) };
 }
 
 export function validateIntervals(raw: Interval[], now: Date): Interval[] {

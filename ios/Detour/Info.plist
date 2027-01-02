@@ -22,6 +22,10 @@
 	<string>1</string>
 	<key>DetourRevenueCatEnabled</key>
 	<string>$(DETOUR_REVENUECAT_ENABLED)</string>
+	<key>DetourSupabaseKey</key>
+	<string>$(DETOUR_SUPABASE_KEY)</string>
+	<key>DetourSupabaseURL</key>
+	<string>$(DETOUR_SUPABASE_URL)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -32,7 +36,7 @@
 		<true/>
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Find free time for quests on this device. Detour does not change events or upload your calendar.</string>
+	<string>Find free time for quests on this device. Detour does not change events or upload them. Crews only see the times you save.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Use your location once to suggest nearby places. Detour never shares it with your crew.</string>
 	<key>RevenueCatPublicAPIKey</key>

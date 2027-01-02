@@ -3,15 +3,33 @@ import XCTest
 
 @MainActor
 final class AppModelGateTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+
     override func setUp() {
         super.setUp()
         MockURLProtocol.reset()
         BillingSession.shared.setUser(nil)
+        suiteName = "app.detour.tests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        if let suiteName {
+            UserDefaults.standard.removePersistentDomain(forName: suiteName)
+        }
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    private func makeApp(api: APIClient) -> AppModel {
+        AppModel(api: api, defaults: defaults)
     }
 
     func testBootstrapSignsOutWhenHealthy() async {
         MockURLProtocol.stub("GET", "/health", status: 200, json: #"{"ok":true,"database":"embedded"}"#)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         await app.bootstrap()
         XCTAssertEqual(app.phase, .signedOut)
         XCTAssertEqual(app.health?.database, "embedded")
@@ -26,7 +44,7 @@ final class AppModelGateTests: XCTestCase {
             status: 403,
             json: #"{"error":{"code":"age_required","message":"Adults only."}}"#
         )
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         await app.bootstrap()
         do {
             try await app.login(persona: .alex, adult: false)
@@ -41,7 +59,7 @@ final class AppModelGateTests: XCTestCase {
     func testLoginWithoutProfileEntersOnboarding() async throws {
         MockURLProtocol.stub("GET", "/health", status: 200, json: #"{"ok":true,"database":"embedded"}"#)
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginJSON)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         await app.bootstrap()
         try await app.login(persona: .alex, adult: true)
         XCTAssertEqual(app.phase, .onboarding)
@@ -52,7 +70,7 @@ final class AppModelGateTests: XCTestCase {
     func testSaveProfileOpensTabsAndInvalidates() async throws {
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginJSON)
         MockURLProtocol.stub("PUT", "/me", status: 200, json: TestSupport.meReadyJSON)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         try await app.login(persona: .alex, adult: true)
         let before = app.revision
         var draft = Profile.defaults
@@ -66,7 +84,7 @@ final class AppModelGateTests: XCTestCase {
 
     func testReturningLoginKeepsSavedLegacyProfile() async throws {
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginReadyJSON)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         try await app.login(persona: .alex, adult: true)
         XCTAssertEqual(app.phase, .ready)
         XCTAssertEqual(app.profile.origin, "campus")
@@ -75,7 +93,7 @@ final class AppModelGateTests: XCTestCase {
 
     func testReplayCancelLeavesSavedProfileIntact() async throws {
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginReadyJSON)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         try await app.login(persona: .alex, adult: true)
         app.beginReplay(.guided)
         XCTAssertTrue(app.isReplayingOnboarding)
@@ -89,7 +107,7 @@ final class AppModelGateTests: XCTestCase {
     func testAccountSwitchClearsIdentity() async throws {
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginReadyJSON)
         MockURLProtocol.stub("POST", "/logout", status: 200, json: #"{"ok":true}"#)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         try await app.login(persona: .alex, adult: true)
         XCTAssertEqual(app.phase, .ready)
         XCTAssertEqual(app.profile.handle, "alex")
@@ -112,7 +130,7 @@ final class AppModelGateTests: XCTestCase {
         )
         let client = TestSupport.makeClient()
         client.setToken("stale")
-        let app = AppModel(api: client)
+        let app = makeApp(api: client)
         await app.bootstrap()
         XCTAssertEqual(app.phase, .signedOut)
         XCTAssertFalse(app.api.hasToken)
@@ -121,12 +139,28 @@ final class AppModelGateTests: XCTestCase {
     func testDeleteAccountClearsSessionAfterServerOK() async throws {
         MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginReadyJSON)
         MockURLProtocol.stub("DELETE", "/account", status: 200, json: #"{"ok":true}"#)
-        let app = AppModel(api: TestSupport.makeClient())
+        let app = makeApp(api: TestSupport.makeClient())
         try await app.login(persona: .alex, adult: true)
         try await app.deleteAccount()
         XCTAssertEqual(app.phase, .signedOut)
         XCTAssertEqual(app.userId, "")
         XCTAssertFalse(app.api.hasToken)
         XCTAssertNil(BillingSession.shared.currentUserID)
+        XCTAssertFalse(app.hasCompletedOnboarding)
+    }
+
+    func testCompletionFlagIsSetKeptAndCleared() async throws {
+        MockURLProtocol.stub("POST", "/dev/login", status: 200, json: TestSupport.loginReadyJSON)
+        MockURLProtocol.stub("POST", "/logout", status: 200, json: #"{"ok":true}"#)
+        MockURLProtocol.stub("DELETE", "/account", status: 200, json: #"{"ok":true}"#)
+        let app = makeApp(api: TestSupport.makeClient())
+        XCTAssertFalse(app.hasCompletedOnboarding)
+        try await app.login(persona: .alex, adult: true)
+        XCTAssertTrue(app.hasCompletedOnboarding)
+        await app.signOut()
+        XCTAssertTrue(app.hasCompletedOnboarding)
+        try await app.login(persona: .alex, adult: true)
+        try await app.deleteAccount()
+        XCTAssertFalse(app.hasCompletedOnboarding)
     }
 }
