@@ -254,14 +254,14 @@ describe("portable sessions, XP, and recap", () => {
     });
     expect(done.status).toBe(200);
     expect(done.body.memory.place).toBe("Anywhere");
-    expect(done.body.memory.xpAwarded).toBe(50);
+    expect(done.body.memory.xpAwarded).toBe(25);
     expect(done.body.memory.questId).toBe(SHAPES_QUEST);
 
     const recap = await json(alex.token, "GET", "/recap");
     expect(recap.body).toMatchObject({
       month: "2027-01",
       count: 1,
-      xp: 50,
+      xp: 25,
       topCategory: "creative",
     });
   });
@@ -275,7 +275,7 @@ describe("portable sessions, XP, and recap", () => {
     const firstDone = await json(alex.token, "POST", `/sessions/${first.body.id}/complete`, {
       method: "self",
     });
-    expect(firstDone.body.memory.xpAwarded).toBe(50);
+    expect(firstDone.body.memory.xpAwarded).toBe(25);
 
     ctx.setNow(new Date("2027-01-15T23:55:00.000Z"));
     const second = await json(alex.token, "POST", `/quests/${SHAPES_QUEST}/accept`, {}, randomUUID());
@@ -283,15 +283,15 @@ describe("portable sessions, XP, and recap", () => {
       method: "self",
     });
     expect(secondDone.body.memory.xpAwarded).toBe(0);
-    expect(secondDone.body.totalXP).toBe(50);
+    expect(secondDone.body.totalXP).toBe(25);
 
     ctx.setNow(new Date("2027-01-16T00:00:00.000Z"));
     const third = await json(alex.token, "POST", `/quests/${SHAPES_QUEST}/accept`, {}, randomUUID());
     const thirdDone = await json(alex.token, "POST", `/sessions/${third.body.id}/complete`, {
       method: "self",
     });
-    expect(thirdDone.body.memory.xpAwarded).toBe(50);
-    expect(thirdDone.body.totalXP).toBe(100);
+    expect(thirdDone.body.memory.xpAwarded).toBe(25);
+    expect(thirdDone.body.totalXP).toBe(50);
 
     const days = await ctx.db.query<{ day: string }>(
       `SELECT berkeley_day::text AS day FROM xp_ledger WHERE user_id = $1 ORDER BY created_at ASC`,
@@ -315,7 +315,7 @@ describe("portable sessions, XP, and recap", () => {
     await json(renewed.token, "POST", `/sessions/${accepted.body.id}/complete`, { method: "self" });
 
     const portable = await json(renewed.token, "GET", "/recap");
-    expect(portable.body).toMatchObject({ month: "2027-02", count: 1, xp: 50 });
+    expect(portable.body).toMatchObject({ month: "2027-02", count: 1, xp: 25 });
 
     const me = await json(renewed.token, "GET", "/me");
     await json(renewed.token, "PUT", "/me", { ...me.body.profile, origin: "campus" });
@@ -357,7 +357,7 @@ describe("portable sessions, XP, and recap", () => {
     });
     expect(done.status).toBe(200);
     expect(done.body.memory.questId).toBe(CAMPUS_QUEST);
-    expect(done.body.totalXP).toBe(50);
+    expect(done.body.totalXP).toBe(25);
 
     const memories = await json(alex.token, "GET", "/memories");
     expect(memories.body.memories).toHaveLength(1);

@@ -110,10 +110,6 @@ enum PersonalFormatting {
         return formatter.string(from: date)
     }
 
-    static func utcMonthTitle(_ yyyyMM: String) -> String {
-        "\(monthTitle(yyyyMM)) · UTC"
-    }
-
     static func remaining(until iso: String, now: Date = Date()) -> String {
         guard let end = WireDate.parse(iso) else { return "Deadline unknown" }
         let seconds = Int(end.timeIntervalSince(now))

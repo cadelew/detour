@@ -3,6 +3,7 @@ import UIKit
 
 struct MemoriesView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openTab) private var openTab
 
     @State private var memories: [Memory] = []
     @State private var recap: RecapSummary?
@@ -13,10 +14,14 @@ struct MemoriesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                header
+                TopBar()
+                Text("Memories")
+                    .font(Theme.title(.largeTitle))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
                 content
             }
-            .padding(16)
+            .tabPagePadding()
         }
         .journalScreen()
         .navigationBarTitleDisplayMode(.inline)
@@ -28,26 +33,6 @@ struct MemoriesView: View {
         }
         .refreshable {
             await load()
-        }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DetourWordmark()
-            Text("Memories")
-                .font(.caption.weight(.semibold))
-                .tracking(1.2)
-                .foregroundStyle(Theme.plum)
-                .accessibilityAddTraits(.isHeader)
-            HStack(alignment: .bottom, spacing: 8) {
-                HighlighterHeadline(leading: "Your season", highlight: "so far.")
-                Spacer(minLength: 0)
-                PokeableAlien(alien: .oneEye, height: 100)
-            }
-            Text("Completed quests stay on your account. Photos stay on this device.")
-                .font(.body)
-                .foregroundStyle(Theme.inkSoft)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -76,36 +61,57 @@ struct MemoriesView: View {
                     seasonStats(recap)
                 }
 
+                if !memories.isEmpty {
+                    recapLink
+                }
+
                 if memories.isEmpty {
                     emptyState
                 } else {
                     mosaic
                 }
-
-                NavigationLink(value: PersonalRoute.recap) {
-                    HStack {
-                        Image(systemName: "photo.on.rectangle")
-                        Text("Create recap")
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                    }
-                    .buttonFace()
-                }
-                .buttonStyle(SquishButtonStyle())
-                .accessibilityLabel("Create recap")
-                .accessibilityHint("Opens this month's recap")
             }
         }
     }
 
-    private func seasonStats(_ recap: RecapSummary) -> some View {
-        HStack(spacing: 10) {
-            stat(icon: "bolt.fill", value: "\(recap.count)", label: recap.count == 1 ? "quest completed" : "quests completed")
-            stat(icon: "sparkles", value: "\(recap.xp)", label: "XP this UTC month")
+    private var recapLink: some View {
+        NavigationLink(value: PersonalRoute.recap) {
+            HStack {
+                Image(systemName: "photo.on.rectangle")
+                Text("Create recap")
+                Spacer()
+                Image(systemName: "arrow.right")
+            }
+            .buttonFace()
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(recap.count) quests completed, \(recap.xp) XP this UTC month")
+        .buttonStyle(SquishButtonStyle())
+        .accessibilityLabel("Create recap")
+        .accessibilityHint("Opens this month's recap")
+    }
+
+    private func seasonStats(_ recap: RecapSummary) -> some View {
+        let month = monthName(recap.month)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(month)
+                .font(Theme.title(.title3))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 10) {
+                stat(icon: "bolt.fill", value: "\(recap.count)", label: recap.count == 1 ? "quest" : "quests")
+                stat(icon: "sparkles", value: "\(recap.xp)", label: "XP")
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(recap.count) \(recap.count == 1 ? "quest" : "quests"), \(recap.xp) XP in \(month)")
+        }
+    }
+
+    /// "2026-12" is "December".
+    private func monthName(_ month: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        guard let number = Int(month.suffix(2)), (1...12).contains(number) else { return month }
+        return formatter.standaloneMonthSymbols[number - 1]
     }
 
     private func stat(icon: String, value: String, label: String) -> some View {
@@ -134,13 +140,7 @@ struct MemoriesView: View {
                     .font(Theme.title(.title3))
                     .foregroundStyle(Theme.ink)
             }
-
-            StatusPanel(
-                title: "Your journal is empty",
-                message: "Accept a quest from Today, do it, then self-confirm. Real memories will appear here. Nothing is invented.",
-                retryTitle: nil,
-                retry: nil
-            )
+            LimeButton(title: "Find a quest") { openTab(.explore) }
         }
     }
 

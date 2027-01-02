@@ -11,8 +11,10 @@ enum PersonalLogic {
     }
 
     /// Calendar-aware window. `nil` free minutes means manual profile time; `0` means busy now.
+    /// Busy doesn't hide anything: you may still want to pick one for later.
     static func effectiveWindow(profileMinutes: Int, freeNowMinutes: Int?) -> Int {
-        min(profileMinutes, freeNowMinutes ?? profileMinutes)
+        guard let free = freeNowMinutes, free > 0 else { return profileMinutes }
+        return min(profileMinutes, free)
     }
 
     static func fits(_ quest: Quest, profile: Profile, freeNowMinutes: Int?) -> Bool {
@@ -29,16 +31,17 @@ enum PersonalLogic {
         return now >= end
     }
 
-    static func memories(inMonth month: String, from memories: [Memory]) -> [Memory] {
+    static func memories(inMonth month: String, from memories: [Memory], timeZone: TimeZone = .current) -> [Memory] {
         memories.filter { memory in
             guard let date = WireDate.parse(memory.completedAt) else { return false }
-            return utcMonth(date) == month
+            return localMonth(date, timeZone: timeZone) == month
         }
     }
 
-    static func utcMonth(_ date: Date) -> String {
+    /// The month it was on the phone's clock.
+    static func localMonth(_ date: Date, timeZone: TimeZone = .current) -> String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        calendar.timeZone = timeZone
         let parts = calendar.dateComponents([.year, .month], from: date)
         let year = parts.year ?? 0
         let month = parts.month ?? 0

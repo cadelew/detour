@@ -87,7 +87,7 @@ struct StoryLanding: View {
     }
 
     private var arrivedCaption: String {
-        greeter.map { "From the same planet as \($0.displayName)." } ?? "1 of \(Companion.kinds) kinds. This one found you."
+        greeter.map { "From the same planet as \($0.displayName)." } ?? "This one found you." //Not sure about this line
     }
 
     private func land() async {
@@ -244,14 +244,68 @@ struct StorySpeech: View {
     var text: String
 
     var body: some View {
-        Text(text)
-            .font(Theme.title(.headline))
-            .foregroundStyle(Theme.ink)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-            .frame(maxWidth: .infinity)
+        VStack(spacing: 0) {
+            Text(text)
+                .font(Theme.title(.title2))
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 16)
+                .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            // The tail points at whoever is talking.
+            Path { path in
+                path.move(to: .zero)
+                path.addLine(to: CGPoint(x: 30, y: 0))
+                path.addLine(to: CGPoint(x: 10, y: 20))
+                path.closeSubpath()
+            }
+            .fill(.white)
+            .frame(width: 30, height: 20)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The alien mulls the name over, tries it out, then decides it loves it.
+struct StoryNameReaction: View {
+    var companion: Companion
+    var active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var beat = 0
+    @State private var sound = DenSound()
+
+    private var line: String {
+        switch beat {
+        case 0: return "…"
+        case 1: return "Hmm."
+        case 2: return "\(companion.displayName)…"
+        default: return "\(companion.displayName)? I love it!"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            StorySpeech(text: line)
+                .contentTransition(.opacity)
+                .accessibilityIdentifier("story-reaction")
+            PokeableAlien(companion: companion, height: 320, cheering: beat >= 3)
+                .rotationEffect(.degrees(reduceMotion || beat >= 3 ? 0 : beat == 1 ? -7 : beat == 2 ? 7 : 0), anchor: .bottom)
+                .background { ConfettiBurst(trigger: beat >= 3 ? 1 : 0).frame(width: 600, height: 600) }
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: active) {
+            guard active, beat < 3 else { return }
+            for next in 1...3 {
+                try? await Task.sleep(for: .seconds(0.9))
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.4)) { beat = next }
+                if next < 3 { Haptics.tick() }
+            }
+            Haptics.success()
+            sound.fanfare()
+        }
     }
 }
 
@@ -431,12 +485,13 @@ struct StoryCelebration: View {
 // MARK: The promise
 
 enum DetourPace: String, CaseIterable, Identifiable, Sendable {
-    case weekly, often, whenever
+    case daily, often, weekly, whenever
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .daily: return "Every day"
         case .weekly: return "Once a week"
         case .often: return "A few times a week"
         case .whenever: return "Whenever the mood hits"
@@ -445,6 +500,7 @@ enum DetourPace: String, CaseIterable, Identifiable, Sendable {
 
     var promise: String {
         switch self {
+        case .daily: return "every day"
         case .weekly: return "once a week"
         case .often: return "a few times a week"
         case .whenever: return "whenever the mood hits"

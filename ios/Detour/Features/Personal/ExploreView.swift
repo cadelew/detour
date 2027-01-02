@@ -2,6 +2,9 @@ import MapKit
 import SwiftUI
 
 struct ExploreView: View {
+    /// Place search, location and the map are for the place-bound quests planned for v2.
+    private static let showsPlaces = false
+
     @Environment(AppModel.self) private var app
     @Environment(CalendarAvailability.self) private var calendar
 
@@ -21,11 +24,6 @@ struct ExploreView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
-                searchRow
-                locationRow
-                categoryChips
-                content
-                privacyNotes
                 if showWindow {
                     PersonalFilterBar(
                         showCategory: false,
@@ -36,16 +34,18 @@ struct ExploreView: View {
                         onChange: saveProfile
                     )
                 }
+                CalendarControlsView()
+                if Self.showsPlaces {
+                    searchRow
+                    locationRow
+                }
+                categoryChips
+                content
             }
-            .padding(16)
+            .tabPagePadding()
         }
         .journalScreen()
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                DetourWordmark()
-            }
-        }
         .navigationDestination(for: PersonalRoute.self) { route in
             PersonalDestination(route: route)
         }
@@ -75,15 +75,25 @@ struct ExploreView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Explore")
+        VStack(alignment: .leading, spacing: 12) {
+            TopBar()
+            titleRow
+        }
+    }
+
+    private var titleRow: some View {
+        HStack {
+            Text("Quests")
                 .font(Theme.title(.largeTitle))
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("Real-life quests, new spots, and ways to make the most of wherever you are.")
-                .font(.body)
-                .foregroundStyle(Theme.inkSoft)
-                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button(showWindow ? "Done" : "Adjust") {
+                showWindow.toggle()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Theme.plum)
+            .frame(minHeight: Theme.target)
         }
     }
 
@@ -136,12 +146,6 @@ struct ExploreView: View {
                 .disabled(session.origin == nil && query.isEmpty)
                 .accessibilityHint("Clears the in-memory place and nearby ideas")
 
-                Button(showWindow ? "Hide window" : "Window") {
-                    showWindow.toggle()
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.plum)
-                .frame(minHeight: Theme.target)
             }
 
             if let origin = session.origin {
@@ -195,10 +199,10 @@ struct ExploreView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading && catalog.isEmpty && loadError == nil {
-            LoadingPanel(label: "Loading self-guided quests")
+            LoadingPanel(label: "Loading quests")
         } else if let loadError, catalog.isEmpty {
             StatusPanel(
-                title: "Explore is unavailable",
+                title: "Quests are unavailable",
                 message: loadError,
                 retry: { Task { await load() } }
             )
@@ -213,7 +217,9 @@ struct ExploreView: View {
                     )
                 }
 
-                mapBlock
+                if Self.showsPlaces {
+                    mapBlock
+                }
 
                 if session.isSearching {
                     LoadingPanel(label: "Looking up real places nearby")
@@ -258,10 +264,6 @@ struct ExploreView: View {
     private var portableList: some View {
         let visible = visibleQuests
         VStack(alignment: .leading, spacing: 12) {
-            Text("Self-guided quests")
-                .font(Theme.title(.title3))
-                .foregroundStyle(Theme.ink)
-
             if visible.isEmpty {
                 StatusPanel(
                     title: catalog.isEmpty ? "No quests in this window" : "Nothing fits this window",
@@ -286,17 +288,6 @@ struct ExploreView: View {
         }
     }
 
-    private var privacyNotes: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(ExplorePrivacy.appleMapsDisclosure)
-            Text(ExplorePrivacy.locationDisclosure)
-            Text(ExplorePrivacy.memoryOnlyDisclosure)
-        }
-        .font(.caption)
-        .foregroundStyle(Theme.inkSoft)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
     private var visibleQuests: [Quest] {
         let categorized = PersonalLogic.filter(catalog, category: category)
         return PersonalLogic.fitting(
@@ -307,13 +298,10 @@ struct ExploreView: View {
     }
 
     private var emptyMessage: String {
-        if calendar.freeNowMinutes == 0 {
-            return "Your calendar is busy right now. Self-guided quests return when a gap opens, or switch back to manual time in Settings."
-        }
         if catalog.isEmpty {
-            return "Refresh to load portable quests. Explore still works offline for choices already on this screen."
+            return "Refresh to load quests."
         }
-        return "Clear the category filter or widen your time window. Portable quests stay available without a map pin."
+        return "Clear the category filter or widen your time window."
     }
 
     private var loadToken: String {

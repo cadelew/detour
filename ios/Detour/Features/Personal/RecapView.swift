@@ -43,9 +43,9 @@ struct RecapView: View {
         DetourWordmark()
 
         JournalMasthead(
-            kicker: "UTC month",
-            title: PersonalFormatting.utcMonthTitle(recap.month),
-            subtitle: "A private count of what you finished. Month boundaries are UTC. Photos stay on this device."
+            kicker: "This month",
+            title: PersonalFormatting.monthTitle(recap.month),
+            subtitle: "A private count of what you finished. Photos stay on this device."
         )
 
         if let loadError {
@@ -94,7 +94,7 @@ struct RecapView: View {
         }
 
         if !photos.isEmpty {
-            Text("Photos from this UTC month")
+            Text("Photos from this month")
                 .font(Theme.title(.title3))
                 .foregroundStyle(Theme.ink)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
@@ -109,7 +109,7 @@ struct RecapView: View {
                 }
             }
         } else if recap.count > 0 {
-            Text("No private photos are stored on this device for this UTC month.")
+            Text("No private photos are stored on this device for this month.")
                 .font(.footnote)
                 .foregroundStyle(Theme.inkSoft)
         }

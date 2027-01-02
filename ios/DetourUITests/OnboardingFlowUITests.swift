@@ -11,7 +11,7 @@ final class OnboardingFlowUITests: XCTestCase {
     func testGuidedOnboardingAndTabs() throws {
         let app = launchApp()
         completeStory(app)
-        finishLogin(app, persona: "persona-alex")
+        finishLogin(app)
         assertSignedInTabs(app)
     }
 
@@ -20,13 +20,7 @@ final class OnboardingFlowUITests: XCTestCase {
         let skip = app.buttons["story-skip"]
         XCTAssertTrue(skip.waitForExistence(timeout: 6))
         skip.tap()
-        let sample = app.descendants(matching: .any)["sample-quest-preview"]
-        XCTAssertTrue(sample.waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Here's one for you."].waitForExistence(timeout: 4))
-        let takeDetour = app.buttons["welcome-guided"]
-        XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
-        takeDetour.tap()
-        finishLogin(app, persona: "persona-alex")
+        finishLogin(app)
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
     }
 
@@ -51,7 +45,7 @@ final class OnboardingFlowUITests: XCTestCase {
     func testReturningLaunchGoesToShortScreen() throws {
         let app = launchApp()
         completeStory(app)
-        finishLogin(app, persona: "persona-sam")
+        finishLogin(app)
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
 
         app.terminate()
@@ -65,7 +59,7 @@ final class OnboardingFlowUITests: XCTestCase {
     func testReplaySaves() throws {
         let app = launchApp()
         completeStory(app)
-        finishLogin(app, persona: "persona-alex")
+        finishLogin(app)
         assertSignedInTabs(app)
 
         let replayGuided = app.buttons["replay-guided"]
@@ -73,29 +67,26 @@ final class OnboardingFlowUITests: XCTestCase {
         replayGuided.tap()
         XCTAssertTrue(app.buttons["replay-cancel"].waitForExistence(timeout: 4))
         XCTAssertFalse(app.buttons["story-skip"].exists)
-        advanceReplayToLaunch(app)
+        advanceReplayToPromise(app)
         let save = app.buttons["story-save"]
         XCTAssertTrue(save.waitForExistence(timeout: 6))
         save.tap()
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 10))
     }
 
-    func testSignInBackReturnsToLaunch() throws {
+    func testSignInBackReturnsToPromise() throws {
         let app = launchApp()
         completeStory(app)
         let back = app.buttons["Back"]
         XCTAssertTrue(back.waitForExistence(timeout: 6))
         back.tap()
-        XCTAssertTrue(app.buttons["welcome-guided"].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.staticTexts["Here's one for you."].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.descendants(matching: .any)["sample-quest-preview"].waitForExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["story-next"].exists)
+        XCTAssertTrue(app.staticTexts["No take-backs."].waitForExistence(timeout: 6))
     }
 
     func testQuickOnboardingAndTabs() throws {
         let app = launchApp()
         completeStory(app)
-        finishLogin(app, persona: "persona-sam")
+        finishLogin(app)
         assertSignedInTabs(app)
 
         let replayQuick = app.buttons["replay-quick"]
@@ -134,44 +125,30 @@ final class OnboardingFlowUITests: XCTestCase {
         age.tap()
         tapNext(app)
         XCTAssertTrue(app.staticTexts["548"].waitForExistence(timeout: 4))
-        tapNext(app)
-        tapNext(app)
+        tapNext(app) // payoff
+        tapNext(app) // wish
+        tapNext(app) // reality
+        answerSideQuest(app)
         let blocker = app.buttons["story-blocker-tooTired"]
         XCTAssertTrue(blocker.waitForExistence(timeout: 4))
         blocker.tap()
         tapNext(app)
         XCTAssertTrue(app.staticTexts["Then don't plan. We'll pick something. You just go."].waitForExistence(timeout: 4))
         tapNext(app)
-        let surprise = app.buttons["story-surprise"]
-        XCTAssertTrue(surprise.waitForExistence(timeout: 4))
-        if !surprise.isHittable {
-            app.swipeUp()
-        }
-        surprise.tap()
-        let next = app.buttons["story-next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 4))
-        XCTAssertTrue(next.isEnabled)
-        next.tap()
+        pickCravings(app)
         let minutes = app.buttons["story-minutes-60"]
         XCTAssertTrue(minutes.waitForExistence(timeout: 4))
         tapNext(app)
         takeTinyDetourAndPromise(app)
-        XCTAssertTrue(app.descendants(matching: .any)["sample-quest-preview"].waitForExistence(timeout: 6))
-        let takeDetour = app.buttons["welcome-guided"]
-        XCTAssertTrue(takeDetour.waitForExistence(timeout: 6))
-        XCTAssertEqual(takeDetour.label, "Take a detour")
-        takeDetour.tap()
     }
 
-    private func advanceReplayToLaunch(_ app: XCUIApplication) {
+    private func advanceReplayToPromise(_ app: XCUIApplication) {
         tapNext(app)
         // The alien from the first run is back, already landed and named.
         XCTAssertTrue(app.staticTexts["It's an alien! It's never seen Earth."].waitForExistence(timeout: 4))
         tapNext(app)
         XCTAssertEqual(app.textFields["story-alien-name"].value as? String, "Pip")
-        tapNext(app)
-        tapNext(app)
-        tapNext(app)
+        for _ in 0..<6 { tapNext(app) } // name, reaction, your name, greeting, pass, getting to know you
         let scroll = app.buttons["story-scroll-oneToTwo"]
         XCTAssertTrue(scroll.waitForExistence(timeout: 4))
         scroll.tap()
@@ -180,16 +157,32 @@ final class OnboardingFlowUITests: XCTestCase {
         XCTAssertTrue(age.waitForExistence(timeout: 4))
         age.tap()
         tapNext(app)
-        tapNext(app)
-        tapNext(app)
+        for _ in 0..<3 { tapNext(app) } // payoff, wish, reality
+        answerSideQuest(app)
         let blocker = app.buttons["story-blocker-phone"]
         XCTAssertTrue(blocker.waitForExistence(timeout: 4))
         blocker.tap()
         tapNext(app)
+        tapNext(app) // reflection
+        tapNext(app) // cravings, already filled from the saved profile
+        tapNext(app) // length
+        takeTinyDetourAndPromise(app, finish: false)
+    }
+
+    private func answerSideQuest(_ app: XCUIApplication) {
+        let answer = app.buttons["story-sidequest-sometimes"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 4))
+        answer.tap()
         tapNext(app)
+    }
+
+    private func pickCravings(_ app: XCUIApplication) {
+        for interest in ["outdoors", "food", "social"] {
+            let tile = app.buttons["story-craving-\(interest)"]
+            XCTAssertTrue(tile.waitForExistence(timeout: 4))
+            tile.tap()
+        }
         tapNext(app)
-        tapNext(app)
-        takeTinyDetourAndPromise(app)
     }
 
     /// Knocks on the ship, calls the alien Pip, leaves the first name blank and accepts the visitor pass.
@@ -208,14 +201,17 @@ final class OnboardingFlowUITests: XCTestCase {
         alienName.tap()
         alienName.typeText("Pip")
         tapNext(app)
+        tapNext(app) // the alien tries the name out
         XCTAssertTrue(app.staticTexts["And what should Pip call you?"].waitForExistence(timeout: 4))
         XCTAssertTrue(app.textFields["story-first-name"].exists)
         tapNext(app)
+        tapNext(app) // greeting
         XCTAssertTrue(app.staticTexts["You're its guide now."].waitForExistence(timeout: 4))
         tapNext(app)
+        tapNext(app) // getting to know you
     }
 
-    private func takeTinyDetourAndPromise(_ app: XCUIApplication) {
+    private func takeTinyDetourAndPromise(_ app: XCUIApplication, finish: Bool = true) {
         let look = app.buttons["story-look"]
         XCTAssertTrue(look.waitForExistence(timeout: 4))
         look.tap()
@@ -232,10 +228,10 @@ final class OnboardingFlowUITests: XCTestCase {
         tapNext(app)
         let pledge = app.buttons["story-pledge"]
         XCTAssertTrue(pledge.waitForExistence(timeout: 4))
-        XCTAssertFalse(app.buttons["story-next"].isEnabled)
+        XCTAssertFalse(app.buttons[finish ? "story-next" : "story-save"].isEnabled)
         pledge.press(forDuration: 2.2)
         XCTAssertTrue(app.staticTexts["No take-backs."].waitForExistence(timeout: 4))
-        tapNext(app)
+        if finish { tapNext(app) }
     }
 
     private func tapNext(_ app: XCUIApplication) {
@@ -248,24 +244,14 @@ final class OnboardingFlowUITests: XCTestCase {
         next.tap()
     }
 
-    private func finishLogin(_ app: XCUIApplication, persona: String) {
-        XCTAssertFalse(app.buttons["preview-continue"].exists)
-        XCTAssertFalse(app.descendants(matching: .any)["sample-quest-preview"].exists)
-
-        let age = app.switches["age-toggle"]
-        XCTAssertTrue(age.waitForExistence(timeout: 6))
-        if age.value as? String != "1" {
-            age.tap()
+    private func finishLogin(_ app: XCUIApplication) {
+        let google = app.buttons["sign-in-google"]
+        XCTAssertTrue(google.waitForExistence(timeout: 6))
+        let deadline = Date().addingTimeInterval(6)
+        while !google.isEnabled, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
-
-        let personaButton = app.buttons[persona]
-        XCTAssertTrue(personaButton.waitForExistence(timeout: 2))
-        personaButton.tap()
-
-        let start = app.buttons["get-started"]
-        XCTAssertTrue(start.waitForExistence(timeout: 2))
-        XCTAssertTrue(start.isEnabled)
-        start.tap()
+        google.tap()
     }
 
     private func assertSignedInTabs(_ app: XCUIApplication) {
@@ -275,14 +261,14 @@ final class OnboardingFlowUITests: XCTestCase {
         app.buttons["tab-explore"].tap()
         XCTAssertTrue(app.buttons["tab-explore"].waitForExistence(timeout: 6))
 
+        app.buttons["tab-shop"].tap()
+        XCTAssertTrue(app.staticTexts["Outfits"].waitForExistence(timeout: 6))
+
         app.buttons["tab-crew"].tap()
-        XCTAssertTrue(
-            app.staticTexts["suspects."].waitForExistence(timeout: 6)
-                || app.buttons["Create a crew"].waitForExistence(timeout: 2)
-        )
+        XCTAssertTrue(app.buttons["crew-pad"].waitForExistence(timeout: 6))
 
         app.buttons["tab-memories"].tap()
-        XCTAssertTrue(app.buttons["tab-memories"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["Memories"].waitForExistence(timeout: 6))
 
         app.buttons["profile-settings"].tap()
         XCTAssertTrue(app.staticTexts["Profile"].waitForExistence(timeout: 4))

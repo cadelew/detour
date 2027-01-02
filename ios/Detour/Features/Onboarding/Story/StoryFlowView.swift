@@ -82,7 +82,7 @@ struct StoryFlowView: View {
                     progress: progress,
                     isReplay: isReplay,
                     onBack: goBack,
-                    onSkip: skipToLaunch,
+                    onSkip: onFinished,
                     onCancel: onCancelReplay
                 )
 
@@ -113,7 +113,9 @@ struct StoryFlowView: View {
         .sensoryFeedback(.selection, trigger: draft.ageBand)
         .sensoryFeedback(.selection, trigger: draft.minutes)
         .sensoryFeedback(.selection, trigger: draft.interests)
-        .sensoryFeedback(.selection, trigger: draft.blocker)
+        .sensoryFeedback(.selection, trigger: draft.blockers)
+        .sensoryFeedback(.selection, trigger: draft.sideQuest)
+        .sensoryFeedback(.selection, trigger: draft.minutesUnsure)
         .sensoryFeedback(.selection, trigger: draft.find)
         .sensoryFeedback(.selection, trigger: draft.pace)
         .sensoryFeedback(.success, trigger: successPulse)
@@ -175,7 +177,7 @@ struct StoryFlowView: View {
     private var bottomBar: some View {
         Button(primaryTitle, action: primaryAction)
             .buttonStyle(StoryPrimaryButtonStyle(onDark: onDarkScene, enabled: canUsePrimary && !isSaving))
-            .disabled((!canUsePrimary && controlPage != .launch) || isSaving)
+            .disabled(!canUsePrimary || isSaving)
             .accessibilityIdentifier(primaryIdentifier)
             .accessibilityHint(continueHint)
             .padding(.horizontal, Theme.margin)
@@ -190,11 +192,10 @@ struct StoryFlowView: View {
         case .alienName: return "Give your alien a name to continue"
         case .tinyDetour: return "Take the tiny detour to continue"
         case .pledge: return "Hold the button above to continue"
-        case .scroll, .age, .blocker, .pace: return "Choose an answer to continue"
-        default: break
+        case .scroll, .age, .sideQuest, .blocker, .pace: return "Choose an answer to continue"
+        case .cravings: return "Pick at least 3 to continue"
+        default: return ""
         }
-        if controlPage == .cravings, !canUsePrimary { return "Pick at least 3 to continue" }
-        return ""
     }
 
     private var primaryTitle: String {
@@ -202,17 +203,19 @@ struct StoryFlowView: View {
         case .welcome: return "Show me"
         case .landing: return draft.arrived ? "Say hi" : "Knock to open"
         case .alienName: return "That's the one"
-        case .promise: return "Take it back"
-        case .name, .guide, .scroll, .age, .payoff, .blocker, .reflection, .cravings, .length, .tinyDetour, .found, .pace, .pledge: return "Continue"
-        case .launch: return isReplay ? "Save changes" : "Take a detour"
+        case .promise: return "I do"
+        case .reality: return "Let's do that"
+        case .blocker: return draft.blockers.isEmpty ? "Pick up to 2" : "Continue"
+        case .cravings:
+            let missing = 3 - draft.uniqueInterests.count
+            return missing > 0 ? "Pick \(missing) more" : "Continue"
+        case .pledge: return isReplay ? "Save changes" : "Continue"
+        default: return "Continue"
         }
     }
 
     private var primaryIdentifier: String {
-        switch controlPage {
-        case .launch: return isReplay ? "story-save" : "welcome-guided"
-        default: return "story-next"
-        }
+        controlPage == .pledge && isReplay ? "story-save" : "story-next"
     }
 
     private var canUsePrimary: Bool {
@@ -226,8 +229,8 @@ struct StoryFlowView: View {
     private func primaryAction() {
         guard !isNavigating else { return }
         nameFocused = nil
-        if controlPage == .launch {
-            guard !isSaving else { return }
+        if controlPage == .pledge {
+            guard !isSaving, canUsePrimary else { return }
             successPulse += 1
             onFinished()
             return
@@ -246,12 +249,6 @@ struct StoryFlowView: View {
         guard controlPage.rawValue > 0 else { return }
         nameFocused = nil
         go(to: Double(controlPage.rawValue - 1))
-    }
-
-    private func skipToLaunch() {
-        guard !isNavigating else { return }
-        nameFocused = nil
-        go(to: StoryPage.launch.progress)
     }
 
     private func go(to value: Double) {

@@ -13,7 +13,12 @@ enum AppPhase: Equatable {
 @Observable
 final class AppModel {
     let api: APIClient
+    /// Nil until real accounts are configured; then the demo account is gone.
+    let supabase: SupabaseClient?
+    private var accessToken: String?
+    private var renewal: Task<Void, Never>?
     let calendarAvailability: CalendarAvailability
+    let stats = PlayerStats()
     private let completionStore: OnboardingCompletionStore
     private let firstNameStore: FirstNameStore
     private let companionStore: CompanionStore
@@ -40,6 +45,7 @@ final class AppModel {
     /// Your account already had an alien, and it replaced the one that just landed here.
     private(set) var reunited = false
     private var companionUpload: Task<Void, Never>?
+    private let proSync = ProSync()
     private(set) var metAliens: Set<String> = []
     private let defaults: UserDefaults
 
@@ -50,9 +56,11 @@ final class AppModel {
     init(
         api: APIClient = APIClient(),
         calendarAvailability: CalendarAvailability? = nil,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        supabase: SupabaseConfig? = .forApp()
     ) {
         self.api = api
+        self.supabase = supabase.map { SupabaseClient(config: $0) }
         self.defaults = defaults
         self.calendarAvailability = calendarAvailability ?? CalendarAvailability()
         self.completionStore = OnboardingCompletionStore(defaults: defaults)
@@ -84,6 +92,11 @@ final class AppModel {
         #if DEBUG && targetEnvironment(simulator)
         phase = .launching
         await refreshHealth()
+        if let supabase, !api.hasToken, let stored = RefreshTokenStore.load() {
+            if let tokens = try? await supabase.refresh(stored) {
+                adopt(tokens)
+            }
+        }
         if api.hasToken {
             await restoreSession()
         } else {
@@ -124,6 +137,68 @@ final class AppModel {
         }
     }
 
+    func sendSignInCode(to email: String) async throws {
+        try await signingIn { try await supabase?.sendCode(to: email) }
+    }
+
+    func signIn(email: String, code: String) async throws {
+        try await signingIn {
+            guard let supabase else { return }
+            adopt(try await supabase.verify(email: email, code: code))
+            // The first call creates the Detour account.
+            let me: Me = try await api.send("POST", "/auth/session", body: ["adult": true])
+            applyMe(me)
+        }
+    }
+
+    private func signingIn(_ work: () async throws -> Void) async throws {
+        isBusy = true
+        lastError = nil
+        defer { isBusy = false }
+        do {
+            try await work()
+        } catch {
+            lastError = readable(error)
+            throw error
+        }
+    }
+
+    private func adopt(_ tokens: SupabaseTokens) {
+        accessToken = tokens.access_token
+        api.setToken(tokens.access_token)
+        RefreshTokenStore.save(tokens.refresh_token)
+        sessionExpiresAt = Date().addingTimeInterval(tokens.expires_in)
+        // Access tokens last about an hour, so swap in a new one shortly before.
+        renewal?.cancel()
+        renewal = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(30, tokens.expires_in - 120)))
+            guard !Task.isCancelled else { return }
+            await self?.renewSession()
+        }
+    }
+
+    /// Also runs when the app comes back to the front, since sleeping phones miss timers.
+    func renewSessionIfStale() async {
+        guard supabase != nil, isSignedIn, let expiry = sessionExpiresAt,
+              expiry.timeIntervalSinceNow < 300 else { return }
+        await renewSession()
+    }
+
+    private func renewSession() async {
+        guard let supabase, let stored = RefreshTokenStore.load() else { return }
+        guard let tokens = try? await supabase.refresh(stored) else { return }
+        guard RefreshTokenStore.load() == stored else { return }
+        adopt(tokens)
+    }
+
+    private func forgetSupabaseSession() {
+        renewal?.cancel()
+        accessToken = nil
+        if supabase != nil {
+            RefreshTokenStore.save(nil)
+        }
+    }
+
     func saveProfile(_ profile: Profile) async throws {
         let payload = profile.replacingHandleWithNormalized()
         let me: Me = try await api.send("PUT", "/me", body: payload)
@@ -141,7 +216,8 @@ final class AppModel {
 
     /// Completes first-run or replay onboarding. Returning accounts keep their saved profile unless this is an explicit replay save.
     func finishOnboardingSave(origin: String? = nil) async throws {
-        let fallback = persona?.suggestedHandle ?? "alex"
+        let fallback = persona?.suggestedHandle
+            ?? (supabase == nil ? "alex" : "guest_\(userId.prefix(8).lowercased())")
         var payload = onboardingDraft.makeProfile(
             handle: fallback,
             origin: origin ?? (replayRoute == nil ? Profile.portableOrigin : profile.origin)
@@ -206,9 +282,16 @@ final class AppModel {
     func renameCompanion(_ name: String) {
         guard var renamed = companion else { return }
         renamed.name = name
-        guard !renamed.trimmedName.isEmpty else { return }
+        guard NameFilter.isAllowed(name), !renamed.trimmedName.isEmpty else { return }
         companion = companionStore.save(renamed)
         uploadCompanion(after: .seconds(0.6))
+    }
+
+    func recolorCompanion(_ coat: AlienCoat) {
+        guard var changed = companion, changed.coat != coat else { return }
+        changed.coat = coat
+        companion = companionStore.save(changed)
+        uploadCompanion()
     }
 
     /// Sends your alien to your account, where crewmates' phones find it. Waits out fast typing.
@@ -260,6 +343,22 @@ final class AppModel {
         revision += 1
     }
 
+    /// Runs after sign-in, whenever Pro changes, and on returning to the app.
+    func syncPro(billing: BillingSession? = nil, foreground: Bool = false) async {
+        // The server refuses until a profile exists. Finishing onboarding opens the tabs, which calls again.
+        guard phase == .ready else { return }
+        let user = userId
+        let billing = billing ?? .shared
+        let claim = billing.currentUserID == user.lowercased() ? billing.proClaim : nil
+        let changed = await proSync.sync(userID: user, claim: claim, foreground: foreground) { claimed in
+            let response: BillingSyncResponse = try await api.send(
+                "POST", "/billing/sync", body: BillingSyncBody(claimedPro: claimed)
+            )
+            return response.pro
+        }
+        if changed, userId == user { invalidate() }
+    }
+
     func refreshCalendar() async {
         guard isSignedIn else { return }
         await calendarAvailability.refresh()
@@ -268,7 +367,9 @@ final class AppModel {
     func signOut() async {
         isBusy = true
         defer { isBusy = false }
-        if api.hasToken {
+        if let supabase, let accessToken {
+            await supabase.signOut(accessToken: accessToken)
+        } else if api.hasToken {
             do {
                 let _: OK = try await api.send("POST", "/logout", body: EmptyBody())
             } catch {
@@ -353,6 +454,7 @@ final class AppModel {
         userId = me.id
         BillingSession.shared.setUser(me.id)
         if previousUser != me.id {
+            stats.reset()
             calendarAvailability.disconnect()
         }
         if let saved = me.profile {
@@ -375,8 +477,11 @@ final class AppModel {
     }
 
     private func clearLocalSession(keepError: Bool) {
+        forgetSupabaseSession()
         api.setToken(nil)
         companionUpload?.cancel()
+        proSync.reset()
+        stats.reset()
         reunited = false
         userId = ""
         profile = .defaults

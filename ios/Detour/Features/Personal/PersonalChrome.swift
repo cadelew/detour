@@ -146,9 +146,14 @@ struct CompactQuestRow: View {
 
             Spacer(minLength: 8)
 
-            Text(PersonalFormatting.plusXP(quest.xp))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.plum)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(PersonalFormatting.plusXP(quest.xp))
+                    .foregroundStyle(Theme.plum)
+                if let coins = quest.coins {
+                    CoinLabel(amount: coins, prefix: "+")
+                }
+            }
+            .font(.subheadline.weight(.semibold))
 
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
@@ -157,7 +162,7 @@ struct CompactQuestRow: View {
         }
         .paperCard(padding: 10)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(quest.title), \(PersonalFormatting.xp(quest.xp))")
+        .accessibilityLabel("\(quest.title), \(PersonalFormatting.xp(quest.xp))\(quest.coins.map { ", \($0) coins" } ?? "")")
         .accessibilityHint("Opens quest details")
     }
 }

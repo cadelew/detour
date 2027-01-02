@@ -3,6 +3,7 @@ import SwiftUI
 enum DetourTab: String, CaseIterable, Identifiable {
     case home
     case explore
+    case shop
     case crew
     case memories
 
@@ -11,8 +12,9 @@ enum DetourTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .home: return "Home"
-        case .explore: return "Explore"
-        case .crew: return "Crew"
+        case .explore: return "Quests"
+        case .shop: return "Shop"
+        case .crew: return "Friends"
         case .memories: return "Memories"
         }
     }
@@ -20,9 +22,10 @@ enum DetourTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .home: return "house.fill"
-        case .explore: return "magnifyingglass"
-        case .crew: return "person.3"
-        case .memories: return "book.closed"
+        case .explore: return "map"
+        case .shop: return "bag"
+        case .crew: return "person.2"
+        case .memories: return "photo.stack"
         }
     }
 }
@@ -35,14 +38,14 @@ struct HidesDetourTabBar: PreferenceKey {
 
 struct MainTabView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: DetourTab = .home
-    @State private var showSettings = false
     @State private var hidesTabBar = false
     @State private var tabBarHeight: CGFloat = 0
 
     var body: some View {
         TabView(selection: $tab) {
-            tabRoot(Theme.sage) { TodayView() }
+            tabRoot(Theme.lavender) { TodayView() }
                 .tag(DetourTab.home)
                 .toolbar(.hidden, for: .tabBar)
 
@@ -50,7 +53,12 @@ struct MainTabView: View {
                 .tag(DetourTab.explore)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot(Theme.peach) { CrewView() }
+            tabRoot(Theme.sun) { ShopView() }
+                .tag(DetourTab.shop)
+                .toolbar(.hidden, for: .tabBar)
+
+            CrewView()
+                .environment(\.wall, Theme.peach)
                 .tag(DetourTab.crew)
                 .toolbar(.hidden, for: .tabBar)
 
@@ -59,6 +67,7 @@ struct MainTabView: View {
                 .toolbar(.hidden, for: .tabBar)
         }
         .tint(Theme.plum)
+        .environment(\.openTab, OpenTabAction { tab = $0 })
         .environment(\.tabBarHeight, hidesTabBar ? 0 : tabBarHeight)
         .overlay(alignment: .bottom) {
             if !hidesTabBar {
@@ -68,38 +77,44 @@ struct MainTabView: View {
         }
         .onPreferenceChange(HidesDetourTabBar.self) { hidesTabBar = $0 }
         .environment(app.calendarAvailability)
-        .sheet(isPresented: $showSettings) {
-            SettingsSheet()
-                .environment(\.wall, Theme.sky)
-                .environment(app)
-                .environment(app.calendarAvailability)
+        .task(id: "\(app.userId)-\(app.revision)") { await refreshStats() }
+        // Initial covers signing in; later changes are a purchase, restore or expiry.
+        .onChange(of: BillingSession.shared.proClaim, initial: true) {
+            Task { await app.syncPro() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await app.syncPro(foreground: true) }
+            // A new day may have started while the app was away.
+            Task { await refreshStats() }
         }
     }
 
+    private func refreshStats() async {
+        await app.stats.refresh(app.api)
+        guard let streak = app.stats.streak else { return }
+        await StreakReminder.shared.sync(doneToday: streak.doneToday, alienName: app.companion?.displayName ?? "Your alien")
+    }
+
+    /// Tab screens draw their own titles, so their navigation bar stays out of the way.
     private func tabRoot<Content: View>(_ wall: Color, @ViewBuilder content: () -> Content) -> some View {
         NavigationStack {
             content()
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        HostAvatarButton(initials: initials) {
-                            showSettings = true
-                        }
-                    }
-                }
-                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .navigationBar)
         }
         .environment(\.wall, wall)
-    }
-
-    private var initials: String {
-        let handle = app.profile.handle
-        let letters = handle.prefix(2).uppercased()
-        return letters.isEmpty ? "ME" : String(letters)
     }
 }
 
 struct DetourTabBar: View {
     @Binding var selection: DetourTab
+
+    /// The window's home-indicator area; zero on phones with a home button.
+    private static var safeBottom: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+        return scene?.windows.first?.safeAreaInsets.bottom ?? 0
+    }
+    private static var bottomInset: CGFloat { safeBottom > 0 ? 18 : 6 }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -127,12 +142,12 @@ struct DetourTabBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.bottom, Self.bottomInset)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26, style: .continuous)
                 .fill(.white)
-                .ignoresSafeArea(edges: .bottom)
         }
+        .padding(.bottom, -Self.safeBottom)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tab bar")
     }

@@ -89,14 +89,12 @@ struct StoryTopBar: View {
                     .foregroundStyle(ink)
                     .frame(minHeight: Theme.target)
                     .accessibilityIdentifier("replay-cancel")
-            } else if page != .launch {
+            } else {
                 Button("Skip", action: onSkip)
                     .font(Theme.body(.headline))
                     .foregroundStyle(ink)
                     .frame(minHeight: Theme.target)
                     .accessibilityIdentifier("story-skip")
-            } else {
-                Color.clear.frame(width: 44, height: 44)
             }
         }
         .padding(.horizontal, Theme.margin)

@@ -18,12 +18,17 @@ enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
     case welcome = 0
     case landing
     case alienName
+    case alienReaction
     case name
+    case greeting
     case guide
+    case gettingToKnow
     case scroll
     case age
     case payoff
     case promise
+    case reality
+    case sideQuest
     case blocker
     case reflection
     case cravings
@@ -32,13 +37,12 @@ enum StoryPage: Int, Equatable, Sendable, CaseIterable, Identifiable {
     case found
     case pace
     case pledge
-    case launch
 
     var id: Int { rawValue }
 
     var progress: Double { Double(rawValue) }
 
-    static var lastIndex: Int { launch.rawValue }
+    static var lastIndex: Int { pledge.rawValue }
 
     static var count: Int { allCases.count }
 
@@ -108,6 +112,20 @@ enum AgeBand: String, Equatable, Sendable, CaseIterable, Identifiable {
     }
 }
 
+enum SideQuestHabit: String, Equatable, Sendable, CaseIterable, Identifiable {
+    case always, sometimes, rarely
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .always: return "All the time"
+        case .sometimes: return "Sometimes"
+        case .rarely: return "Not really"
+        }
+    }
+}
+
 enum DetourBlocker: String, Equatable, Sendable, CaseIterable, Identifiable {
     case groupChat
     case tooTired
@@ -124,6 +142,16 @@ enum DetourBlocker: String, Equatable, Sendable, CaseIterable, Identifiable {
         case .phone: return "I just end up on my phone"
         }
     }
+
+    /// Short enough that any two read well back to back.
+    var shortAnswer: String {
+        switch self {
+        case .groupChat: return "Start solo, bring friends later."
+        case .tooTired: return "We'll do the planning."
+        case .unknown: return "We'll bring the ideas."
+        case .phone: return "Let your phone send you outside."
+        }
+    }
 }
 
 struct OnboardingDraft: Equatable, Sendable {
@@ -135,7 +163,10 @@ struct OnboardingDraft: Equatable, Sendable {
     var stepFree: Bool
     var handle: String
     var firstName: String
-    var blocker: DetourBlocker?
+    var blockers: [DetourBlocker] = []
+    var sideQuest: SideQuestHabit?
+    /// "Not sure yet" keeps the default length.
+    var minutesUnsure = false
     var scrollBand: ScrollBand?
     var ageBand: AgeBand?
     var adultAffirmed: Bool
@@ -159,7 +190,6 @@ struct OnboardingDraft: Equatable, Sendable {
         stepFree: Profile.defaults.stepFree,
         handle: "",
         firstName: "",
-        blocker: nil,
         scrollBand: nil,
         ageBand: nil,
         adultAffirmed: false,
@@ -187,7 +217,6 @@ struct OnboardingDraft: Equatable, Sendable {
             stepFree: profile.stepFree,
             handle: profile.handle,
             firstName: "",
-            blocker: nil,
             scrollBand: nil,
             ageBand: nil,
             adultAffirmed: true,
@@ -213,8 +242,14 @@ struct OnboardingDraft: Equatable, Sendable {
         }
     }
 
-    mutating func applySurpriseInterests(using pick: ([String]) -> [String] = StoryLogic.surpriseInterests) {
-        interests = pick(Profile.interestChoices)
+    static let blockerLimit = 2
+
+    mutating func toggleBlocker(_ value: DetourBlocker) {
+        if let index = blockers.firstIndex(of: value) {
+            blockers.remove(at: index)
+        } else if blockers.count < Self.blockerLimit {
+            blockers.append(value)
+        }
     }
 
     func resolvedScrollBand() -> ScrollBand {
@@ -262,20 +297,24 @@ enum StoryLogic {
         case .age:
             return draft.ageBand != nil
         case .blocker:
-            return draft.blocker != nil
+            return !draft.blockers.isEmpty
         case .cravings:
             return draft.canContinueInterests
         case .landing:
             return draft.arrived
         case .alienName:
-            return !draft.companion.trimmedName.isEmpty
+            return !draft.companion.trimmedName.isEmpty && NameFilter.isAllowed(draft.companion.name)
+        case .name:
+            return NameFilter.isAllowed(draft.firstName)
+        case .sideQuest:
+            return draft.sideQuest != nil
         case .tinyDetour:
             return draft.find != nil
         case .pace:
             return draft.pace != nil
         case .pledge:
             return draft.pledged
-        case .welcome, .name, .guide, .payoff, .promise, .reflection, .length, .found, .launch:
+        case .welcome, .alienReaction, .greeting, .guide, .gettingToKnow, .payoff, .promise, .reality, .reflection, .length, .found:
             return true
         }
     }
@@ -389,23 +428,34 @@ enum StoryLogic {
         return "Welcome back."
     }
 
-    static func reflectionLine(blocker: DetourBlocker?, firstName: String) -> String {
+    static func reflectionLine(blockers: [DetourBlocker], firstName: String) -> String {
+        let picked = DetourBlocker.allCases.filter(blockers.contains)
         let body: String
-        switch blocker {
-        case .groupChat:
-            body = "Then don't wait for the group chat. Start solo. Bring friends when they're ready."
-        case .tooTired:
-            body = "Then don't plan. We'll pick something. You just go."
-        case .unknown:
-            body = "You don't have to know. We'll bring the ideas to you."
-        case .phone:
-            body = "Then let's give your phone a better job. Open it, pick a detour, put it away."
-        case nil:
+        switch picked.count {
+        case 0:
             body = "We'll pick something. You just go."
+        case 1:
+            switch picked[0] {
+            case .groupChat:
+                body = "Then don't wait for the group chat. Start solo. Bring friends when they're ready."
+            case .tooTired:
+                body = "Then don't plan. We'll pick something. You just go."
+            case .unknown:
+                body = "You don't have to know. We'll bring the ideas to you."
+            case .phone:
+                body = "Then let's give your phone a better job. Open it, pick a detour, put it away."
+            }
+        default:
+            body = picked.map(\.shortAnswer).joined(separator: " ")
         }
         guard let name = displayFirstName(firstName) else { return body }
         let rest = body.prefix(1).lowercased() + body.dropFirst()
         return "\(name), \(rest)"
+    }
+
+    static func greetingLine(firstName: String) -> String {
+        guard let name = displayFirstName(firstName) else { return "Hi! Nice to meet you!" }
+        return "Hi \(name), nice to meet you!"
     }
 
     static func foundLine(_ find: TinyFind?, companion: Companion) -> String {
@@ -419,20 +469,6 @@ enum StoryLogic {
 
     static func pledgeLine(pace: DetourPace?, companion: Companion) -> String {
         "I'll put my phone down and show \(companion.trimmedName.isEmpty ? "my alien" : companion.trimmedName) around \((pace ?? .weekly).promise)."
-    }
-
-    static func sampleHeadline(firstName: String, isReplay: Bool) -> String {
-        let name = displayFirstName(firstName)
-        if isReplay {
-            if let name { return "\(name), here's one that fits." }
-            return "Here's one that fits."
-        }
-        if let name { return "\(name), here's one for you." }
-        return "Here's one for you."
-    }
-
-    static func sampleDetour(for draft: OnboardingDraft) -> SampleDetour {
-        SampleDetours.match(interests: draft.uniqueInterests, minutes: draft.minutes)
     }
 
     static func durationPhrase(minutes: Int) -> String {
@@ -462,10 +498,6 @@ enum StoryLogic {
         }
         let joined = lowered.dropLast().joined(separator: ", ") + " and " + (lowered.last ?? "")
         return "\(joined), \(durationPhrase(minutes: minutes)) at a time."
-    }
-
-    static func surpriseInterests(from choices: [String] = Profile.interestChoices) -> [String] {
-        Array(choices.shuffled().prefix(3))
     }
 
     static func isRendered(page: StoryPage, progress: Double, destination: Double? = nil) -> Bool {

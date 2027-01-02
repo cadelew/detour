@@ -36,23 +36,17 @@ struct WelcomeFlowView: View {
                         isSaving: false,
                         onFinished: {
                             app.rememberIntro()
-                            storyProgress = StoryPage.launch.progress
                             stage = .login
                         },
                         onCancelReplay: {}
                     )
                 }
             case .login:
-                PersonaGateView(
-                    adult: $app.onboardingDraft.adultAffirmed,
-                    persona: $app.onboardingDraft.persona,
+                SignInView(
                     busy: app.isBusy,
                     error: localError ?? app.lastError,
-                    onBack: {
-                        storyProgress = StoryPage.launch.progress
-                        stage = .story
-                    },
-                    onStart: { Task { await start() } }
+                    onBack: { stage = .story },
+                    onSignIn: { Task { await start() } }
                 )
             }
         }
@@ -67,10 +61,8 @@ struct WelcomeFlowView: View {
 
     private func start() async {
         localError = nil
-        guard app.onboardingDraft.adultAffirmed else {
-            localError = "Confirm you are 18 or older to continue."
-            return
-        }
+        // The sign-in screen says that continuing confirms you're 18 or older.
+        app.onboardingDraft.adultAffirmed = true
         do {
             try await app.login(persona: app.onboardingDraft.persona, adult: true)
         } catch {
@@ -91,9 +83,6 @@ struct QuickOnboardingView: View {
                     Text("One summary")
                         .font(Theme.display(.title))
                         .foregroundStyle(Theme.ink)
-                    Text("Adjust anything that feels off.")
-                        .font(Theme.body())
-                        .foregroundStyle(Theme.inkSoft)
                     FlowInterestChips(selection: $draft.interests)
                     HStack(spacing: Theme.rhythm) {
                         ForEach(Profile.minuteChoices, id: \.self) { minutes in
@@ -285,28 +274,31 @@ struct ProfileForm: View {
     var submitTitle: String
     var error: String?
     var saving: Bool
+    /// The Profile page changes the username on its own sheet.
+    var showsHandle = true
     var onSubmit: () -> Void
 
     var body: some View {
         EditorialScreen(title: title) {
-            Text(subtitle)
-                .font(Theme.body())
-                .foregroundStyle(Theme.inkSoft)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(Theme.body())
+                    .foregroundStyle(Theme.inkSoft)
+            }
 
             if let error {
                 StatusBanner(kind: .failure, text: error)
             }
 
-            EditorialField(title: "Handle", text: $draft.handle, prompt: "alex")
-            Text("3–20 characters: lowercase letters, numbers, underscore.")
-                .font(Theme.body(.footnote))
-                .foregroundStyle(Theme.inkSoft)
-
-            VStack(alignment: .leading, spacing: Theme.rhythm) {
-                FieldLabel(text: "Interests")
-                Text("Pick 3 to 5.")
+            if showsHandle {
+                EditorialField(title: "Handle", text: $draft.handle, prompt: "alex")
+                Text("3–20 characters: lowercase letters, numbers, underscore.")
                     .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.inkSoft)
+            }
+
+            VStack(alignment: .leading, spacing: Theme.rhythm) {
+                FieldLabel(text: "Pick 3 to 5 interests")
                 FlowChips(
                     options: Profile.interestChoices,
                     selection: $draft.interests,
@@ -371,14 +363,9 @@ struct ProfileForm: View {
             }
 
             Toggle(isOn: $draft.stepFree) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Step-free routes only")
-                        .font(Theme.body())
-                        .foregroundStyle(Theme.ink)
-                    Text("Manual preference. Detour does not request GPS.")
-                        .font(Theme.body(.footnote))
-                        .foregroundStyle(Theme.inkSoft)
-                }
+                Text("Step-free routes only")
+                    .font(Theme.body())
+                    .foregroundStyle(Theme.ink)
             }
             .tint(Theme.plum)
             .frame(minHeight: Theme.target)

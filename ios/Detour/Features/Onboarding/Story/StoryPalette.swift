@@ -8,7 +8,7 @@ enum StoryPalette {
         let index = min(Int(clamped.rounded(.down)), max(StoryPage.lastIndex - 1, 0))
         let t = clamped - Double(index)
         let from = StoryPage(rawValue: index) ?? .welcome
-        let to = StoryPage(rawValue: min(index + 1, StoryPage.lastIndex)) ?? .launch
+        let to = StoryPage(rawValue: min(index + 1, StoryPage.lastIndex)) ?? .pledge
         return blend(sceneColor(for: from), sceneColor(for: to), t: t)
     }
 
@@ -17,12 +17,17 @@ enum StoryPalette {
         case .welcome: return Theme.sage
         case .landing: return Theme.sun
         case .alienName: return Theme.peach
+        case .alienReaction: return Theme.sun
         case .name: return Theme.lavender
+        case .greeting: return Theme.peach
         case .guide: return Theme.sage
+        case .gettingToKnow: return Theme.peach
         case .scroll: return Theme.sky
         case .age: return Theme.lavender
         case .payoff: return Theme.plum
         case .promise: return Theme.peach
+        case .reality: return Theme.sage
+        case .sideQuest: return Theme.sun
         case .blocker: return Theme.sky
         case .reflection: return Theme.lavender
         case .cravings: return Theme.plum
@@ -31,7 +36,6 @@ enum StoryPalette {
         case .found: return Theme.sky
         case .pace: return Theme.lavender
         case .pledge: return Theme.peach
-        case .launch: return Theme.sage
         }
     }
 

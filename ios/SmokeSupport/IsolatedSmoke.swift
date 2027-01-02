@@ -2,20 +2,21 @@ import Foundation
 import XCTest
 
 enum IsolatedSmoke {
-    static let port = 18787
+    /// Set TEST_RUNNER_DETOUR_SMOKE_PORT when another checkout's server holds 18787.
+    static let port = ProcessInfo.processInfo.environment["DETOUR_SMOKE_PORT"].flatMap { Int($0) } ?? 18787
     static let marker = "isolated-pglite"
     static let header = "X-Detour-Smoke"
-    static let baseURL = URL(string: "http://127.0.0.1:18787/v1")!
+    static let baseURL = URL(string: "http://127.0.0.1:\(port)/v1")!
     static let launchArgument = "-DetourAPIBaseURL"
 
     static func skipUnlessReady() async throws {
         guard await isReady() else {
-            throw XCTSkip("Isolated smoke server is not running on 127.0.0.1:18787 with marker isolated-pglite.")
+            throw XCTSkip("Isolated smoke server is not running on 127.0.0.1:\(port) with marker isolated-pglite.")
         }
     }
 
     static func isReady() async -> Bool {
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:18787/v1/health")!)
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/health")!)
         request.httpMethod = "GET"
         request.timeoutInterval = 2
         request.setValue("anywhere", forHTTPHeaderField: "X-Detour-Catalog")
@@ -43,7 +44,7 @@ enum IsolatedSmoke {
     }
 
     private static func deletePersonaIfPresent(_ persona: String) async throws {
-        var login = URLRequest(url: URL(string: "http://127.0.0.1:18787/v1/dev/login")!)
+        var login = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/dev/login")!)
         login.httpMethod = "POST"
         login.setValue("application/json", forHTTPHeaderField: "Content-Type")
         login.setValue("anywhere", forHTTPHeaderField: "X-Detour-Catalog")
@@ -58,7 +59,7 @@ enum IsolatedSmoke {
             throw IsolatedSmokeError.missingToken
         }
 
-        var delete = URLRequest(url: URL(string: "http://127.0.0.1:18787/v1/account")!)
+        var delete = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/account")!)
         delete.httpMethod = "DELETE"
         delete.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         delete.setValue("anywhere", forHTTPHeaderField: "X-Detour-Catalog")

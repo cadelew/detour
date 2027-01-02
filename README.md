@@ -27,7 +27,16 @@ npm run dev
 
 Personas `alex`, `sam`, and `jo` sign in through `POST /v1/dev/login` with `{ "persona": "alex", "adult": true }`. Adult false returns `403 age_required` and creates nothing. The first successful login creates the account; later logins recover it until `DELETE /v1/account`.
 
-Outside `DETOUR_MODE=local` or `test`, the server refuses to start and `/v1/dev/login` is not mounted.
+`/v1/dev/login` exists only with `DETOUR_MODE=local` or `test`.
+
+### Production
+
+`npm start` runs with `DETOUR_MODE=production` and needs the settings in [server/.env.example](server/.env.example). It stops at startup if one is missing.
+
+- The app signs in with Supabase Auth and sends that access token as the bearer token. The server checks it against the project's public signing keys, so the project must use asymmetric JWT signing keys, not the legacy shared secret.
+- After each sign-in the app calls `POST /v1/auth/session` with `{ "adult": true }`. The first call creates the account and it returns `Me`.
+- `DELETE /v1/account` deletes the Supabase user, then the Detour data.
+- Migrations run on start. Every table gets row level security with no policies, so Supabase's public API can't read it.
 
 ### Real Postgres (optional)
 

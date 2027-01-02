@@ -134,13 +134,20 @@ describe("anywhere migrations", () => {
     );
 
     const ran = await migrate(db);
-    expect(ran).toEqual(["031_anywhere.sql", "032_portable_outings.sql", "040_dens.sql", "050_aliens.sql"]);
+    expect(ran).toEqual(["031_anywhere.sql", "032_portable_outings.sql", "040_dens.sql", "050_aliens.sql", "060_coins.sql", "070_supabase_users.sql", "080_friends_pro.sql", "090_streaks.sql", "100_friend_streaks.sql"]);
 
     const users = await db.query<{ origin: string; handle: string }>(
       `SELECT origin AS origin, handle AS handle FROM users WHERE id = $1`,
       [userId],
     );
     expect(users[0]).toEqual({ origin: "campus", handle: "alex" });
+
+    // Old completions count toward the streak.
+    const streak = await db.query<{ day: string; kind: string }>(
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day, kind AS kind FROM streak_days WHERE user_id = $1`,
+      [userId],
+    );
+    expect(streak).toEqual([{ day: "2027-01-15", kind: "quest" }]);
 
     const sessions = await db.query<{ status: string }>(
       `SELECT status AS status FROM quest_sessions WHERE id = $1`,

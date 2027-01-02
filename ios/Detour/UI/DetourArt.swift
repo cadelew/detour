@@ -99,6 +99,11 @@ struct HungPicture<Caption: View>: View {
     }
 }
 
+/// Leaves the label alone. `.plain` fades it while a finger is down, which made aliens see-through.
+private struct SolidButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 /// An alien outside the den. Poke it.
 struct PokeableAlien: View {
     var alien: Alien
@@ -138,7 +143,7 @@ struct PokeableAlien: View {
             .scaleEffect(x: squashed ? 1.2 : 1, y: squashed ? 0.72 : 1, anchor: .bottom)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SolidButtonStyle())
         .overlay(alignment: .top) {
             if talking {
                 Text(look.lines[(pokes - 1) % look.lines.count])

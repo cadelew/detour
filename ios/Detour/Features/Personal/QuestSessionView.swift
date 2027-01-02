@@ -81,7 +81,7 @@ struct QuestSessionView: View {
         .navigationTitle("In progress")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $outcome) { result in
-            CompletionView(memory: result.memory, totalXP: result.totalXP)
+            CompletionView(memory: result.memory, totalXP: result.totalXP, coins: result.coinsAwarded ?? 0, streak: result.streak)
         }
         .confirmationDialog("Leave this quest?", isPresented: $confirmAbandon, titleVisibility: .visible) {
             Button("Leave quest", role: .destructive) {

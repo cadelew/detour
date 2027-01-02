@@ -152,7 +152,7 @@ struct QuestDetailView: View {
             )
         } else if !PersonalLogic.fits(quest, profile: app.profile, freeNowMinutes: calendar.freeNowMinutes) {
             StatusPanel(
-                title: calendar.freeNowMinutes == 0 ? "This does not fit a busy moment" : "This no longer fits right now",
+                title: "This no longer fits right now",
                 message: "Detour rechecks the current window before starting. A later calendar gap is not available now.",
                 retryTitle: calendar.freeNowMinutes == nil ? "Back" : "Use manual time",
                 retry: {

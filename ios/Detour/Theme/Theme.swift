@@ -91,6 +91,13 @@ struct TabPage: ViewModifier {
     }
 }
 
+extension View {
+    /// The margins of a tab's page. The safe area already clears the camera, so the top needs little.
+    func tabPagePadding() -> some View {
+        padding(.horizontal, Theme.margin).padding(.top, 4).padding(.bottom, Theme.margin)
+    }
+}
+
 /// The page color behind everything. Each tab paints its own.
 struct WallView: View {
     @Environment(\.wall) private var wall

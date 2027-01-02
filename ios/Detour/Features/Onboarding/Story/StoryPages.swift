@@ -46,10 +46,16 @@ struct StoryPageContent: View {
             landing
         case .alienName:
             alienName
+        case .alienReaction:
+            alienReaction
         case .name:
             name
+        case .greeting:
+            greeting
         case .guide:
             guide
+        case .gettingToKnow:
+            gettingToKnow
         case .scroll:
             scroll
         case .age:
@@ -58,6 +64,10 @@ struct StoryPageContent: View {
             payoff
         case .promise:
             promise
+        case .reality:
+            reality
+        case .sideQuest:
+            sideQuest
         case .blocker:
             blocker
         case .reflection:
@@ -74,8 +84,6 @@ struct StoryPageContent: View {
             pace
         case .pledge:
             pledge
-        case .launch:
-            launch
         }
     }
 
@@ -89,8 +97,8 @@ struct StoryPageContent: View {
                     VStack(alignment: .leading, spacing: 8) {
                         StoryHeadlineText(text: "Hey.", large: true, color: Theme.ink)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            StoryHeadlineText(text: "Fancy", large: true, color: Theme.ink)
-                            LimeHighlight(text: "a detour?", font: StoryType.headline(large: true))
+                            StoryHeadlineText(text: "Fancy a", large: true, color: Theme.ink)
+                            LimeHighlight(text: "detour?", font: StoryType.headline(large: true))
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -98,12 +106,7 @@ struct StoryPageContent: View {
                     .accessibilityFocused($focusedPage, equals: .welcome)
                     .storyShift(distance: distance, width: pageWidth, factor: 1.0, reduceMotion: reduceMotion)
                     .storyWelcomeEntrance(play: playWelcomeEntrance, entered: welcomeEntered, reduceMotion: reduceMotion, delay: 0)
-
-                    Text("Life's better a little off course.")
-                        .font(.title3)
-                        .foregroundStyle(Theme.ink)
-                        .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
-                        .storyWelcomeEntrance(play: playWelcomeEntrance, entered: welcomeEntered, reduceMotion: reduceMotion, delay: 0.07)
+                    
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.top, Theme.rhythm)
@@ -125,7 +128,67 @@ struct StoryPageContent: View {
                     let clipped = StoryLogic.clippedFirstNameInput(newValue)
                     if clipped != newValue { draft.firstName = clipped }
                 }
-            company(height: 210)
+            nameWarning(draft.firstName)
+            company(height: 300)
+        }
+    }
+
+    private var alienReaction: some View {
+        VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
+            StoryNameReaction(companion: draft.companion, active: active)
+                .id(draft.companion.trimmedName)
+                .padding(.top, Theme.rhythm * 4)
+                .storyShift(distance: distance, width: pageWidth, factor: 1.2, reduceMotion: reduceMotion)
+        }
+    }
+
+    private var greeting: some View {
+        VStack(spacing: 4) {
+            StorySpeech(text: StoryLogic.greetingLine(firstName: draft.firstName))
+                .accessibilityFocused($focusedPage, equals: .greeting)
+            PokeableAlien(companion: draft.companion, height: 320, cheering: active)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Theme.rhythm * 4)
+        .storyShift(distance: distance, width: pageWidth, factor: 1.2, reduceMotion: reduceMotion)
+    }
+
+    private var gettingToKnow: some View {
+        VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
+            header("\(draft.companion.displayName) would now like to get to know you!", large: true)
+            company(height: 260)
+        }
+    }
+
+    private var reality: some View {
+        VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
+            header("Unfortunately, you can't do that. But you can always focus on what happens next.", large: true)
+            company(height: 220)
+        }
+    }
+
+    private var sideQuest: some View {
+        VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
+            header("Be honest. Do you side quest much?", large: false)
+            VStack(spacing: Theme.rhythm) {
+                ForEach(SideQuestHabit.allCases) { option in
+                    StoryChoiceButton(title: option.title, selected: draft.sideQuest == option, onDark: false, identifier: "story-sidequest-\(option.rawValue)") {
+                        draft.sideQuest = option
+                    }
+                }
+            }
+            .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
+            company(height: 200)
+        }
+    }
+
+    @ViewBuilder
+    private func nameWarning(_ name: String) -> some View {
+        if !NameFilter.isAllowed(name) {
+            Text(NameFilter.rejection)
+                .font(Theme.body(.headline))
+                .foregroundStyle(Theme.berry)
+                .accessibilityIdentifier("story-name-warning")
         }
     }
 
@@ -155,11 +218,8 @@ struct StoryPageContent: View {
             .buttonStyle(SquishButtonStyle())
             .accessibilityIdentifier("story-alien-dice")
             .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
-            VStack(spacing: 0) {
-                StorySpeech(text: draft.companion.trimmedName.isEmpty ? "Mine is mostly clicking." : "\(draft.companion.trimmedName)? I love it!")
-                    .animation(nil, value: draft.companion.name)
-                company(height: 190)
-            }
+            nameWarning(draft.companion.name)
+            company(height: 280)
         }
     }
 
@@ -191,11 +251,7 @@ struct StoryPageContent: View {
 
     private var tinyDetour: some View {
         VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-            header("Show \(draft.companion.displayName) something now.", large: false)
-            Text("Look up from your phone for ten seconds. Find something round.")
-                .font(Theme.body(.title3))
-                .foregroundStyle(Theme.plum)
-                .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
+            header("Find something round and show \(draft.companion.displayName).", large: false)
             StoryTinyDetour(companion: draft.companion, find: $draft.find, active: active)
                 .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
         }
@@ -204,10 +260,6 @@ struct StoryPageContent: View {
     private var found: some View {
         VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
             header(StoryLogic.foundLine(draft.find, companion: draft.companion), large: false)
-            Text("That was your first detour together. The real ones show it the world outside.")
-                .font(Theme.body(.title3))
-                .foregroundStyle(Theme.plum)
-                .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
             StoryCelebration(companion: draft.companion, active: active)
                 .storyShift(distance: distance, width: pageWidth, factor: 1.4, reduceMotion: reduceMotion)
         }
@@ -287,6 +339,9 @@ struct StoryPageContent: View {
         let days = StoryLogic.daysPerYear(scroll: draft.scrollBand)
         let life = StoryLogic.lifeAmount(scroll: draft.scrollBand, age: draft.ageBand)
         return VStack(alignment: .leading, spacing: Theme.rhythm * 3) {
+            Text("Believe it or not, that's:")
+                .font(Theme.title(.title))
+                .foregroundStyle(Theme.canvas)
             payoffStat(
                 value: Double(hours),
                 unit: "hours a year",
@@ -307,7 +362,7 @@ struct StoryPageContent: View {
             )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("That's \(StoryLogic.formattedHours(hours)) hours a year, \(days) days a year, and \(StoryLogic.formattedYears(life.value)) \(life.unit).")
+        .accessibilityLabel("Believe it or not, that's \(StoryLogic.formattedHours(hours)) hours a year, \(days) days a year, and \(StoryLogic.formattedYears(life.value)) \(life.unit).")
         .accessibilityAddTraits(.isHeader)
         .accessibilityFocused($focusedPage, equals: .payoff)
         .task(id: active) {
@@ -324,11 +379,7 @@ struct StoryPageContent: View {
 
     private var promise: some View {
         VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-            header("Don't you wish you could take some of that time back?", large: true)
-            Text("And make real memories.")
-                .font(.title3)
-                .foregroundStyle(Theme.plum)
-                .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
+            header("Don't you wish you could get some of that time back?", large: true)
             company(height: 200)
         }
     }
@@ -338,13 +389,15 @@ struct StoryPageContent: View {
             header("What usually gets in the way?", large: false)
             VStack(spacing: Theme.rhythm) {
                 ForEach(DetourBlocker.allCases) { option in
+                    let selected = draft.blockers.contains(option)
                     StoryChoiceButton(
                         title: option.title,
-                        selected: draft.blocker == option,
+                        selected: selected,
                         onDark: false,
+                        enabled: selected || draft.blockers.count < OnboardingDraft.blockerLimit,
                         identifier: "story-blocker-\(option.rawValue)"
                     ) {
-                        draft.blocker = option
+                        draft.toggleBlocker(option)
                     }
                 }
             }
@@ -354,7 +407,7 @@ struct StoryPageContent: View {
 
     private var reflection: some View {
         VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-            header(StoryLogic.reflectionLine(blocker: draft.blocker, firstName: draft.firstName), large: true)
+            header(StoryLogic.reflectionLine(blockers: draft.blockers, firstName: draft.firstName), large: true)
             company(height: 200)
         }
     }
@@ -390,23 +443,9 @@ struct StoryPageContent: View {
 
     private var cravings: some View {
         VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-            header("What should \(draft.companion.displayName) see first?", large: false)
-            Text("Pick 3 to 5. They shape your first detours.")
-                .font(Theme.body())
-                .foregroundStyle(Theme.canvas)
-                .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
+            header("Let's show \(draft.companion.displayName) the new you. What would you like to see first?", large: false)
             StoryCravingGrid(draft: $draft)
                 .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
-            Button {
-                draft.applySurpriseInterests()
-            } label: {
-                Label("Surprise me", systemImage: "dice")
-                    .font(Theme.body(.headline))
-                    .buttonFace(.white)
-            }
-            .buttonStyle(SquishButtonStyle())
-            .accessibilityIdentifier("story-surprise")
-            .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
         }
     }
 
@@ -420,21 +459,16 @@ struct StoryPageContent: View {
                 durationButton(120, "2 hours")
             }
             .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
-        }
-    }
-
-    private var launch: some View {
-        let sample = StoryLogic.sampleDetour(for: draft)
-        return VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
-            header(StoryLogic.sampleHeadline(firstName: draft.firstName, isReplay: isReplay), large: true)
-            StorySampleCard(sample: sample)
-                .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
-            if !isReplay {
-                Text("\(draft.companion.displayName) is already packed. Next up: a quick sign-in.")
-                    .font(.title3)
-                    .foregroundStyle(Theme.plum)
-                    .storyShift(distance: distance, width: pageWidth, factor: 1.12, reduceMotion: reduceMotion)
+            StoryChoiceButton(title: "Not sure yet", selected: draft.minutesUnsure, onDark: false, identifier: "story-minutes-unsure") {
+                draft.minutesUnsure = true
+                draft.minutes = Profile.defaults.minutes
             }
+            .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
+            Text("You can change this anytime.")
+                .font(Theme.body())
+                .foregroundStyle(Theme.plum)
+                .frame(maxWidth: .infinity)
+                .storyShift(distance: distance, width: pageWidth, factor: 1.24, reduceMotion: reduceMotion)
         }
     }
 
@@ -448,10 +482,11 @@ struct StoryPageContent: View {
     private func durationButton(_ minutes: Int, _ title: String) -> some View {
         StoryChoiceButton(
             title: title,
-            selected: draft.minutes == minutes,
+            selected: !draft.minutesUnsure && draft.minutes == minutes,
             onDark: false,
             identifier: "story-minutes-\(minutes)"
         ) {
+            draft.minutesUnsure = false
             draft.minutes = minutes
         }
     }
@@ -479,40 +514,6 @@ struct StoryHeadlineText: View {
 enum StoryType {
     static func headline(large: Bool) -> Font {
         Theme.title(large ? .largeTitle : .title)
-    }
-}
-
-private struct StorySampleCard: View {
-    var sample: SampleDetour
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CategoryArt(category: sample.category)
-                .frame(height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radius - 4, style: .continuous))
-                .padding([.horizontal, .top], 10)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(sample.title)
-                    .font(Theme.title(.title2))
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(StoryLogic.minutesLabel(sample.minutes))
-                    .font(Theme.body(.subheadline).weight(.semibold))
-                    .foregroundStyle(Theme.plum)
-                Text(sample.summary)
-                    .font(Theme.body())
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(14)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.canvas)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityIdentifier("sample-quest-preview")
-        .accessibilityLabel("Example detour, \(sample.title), \(StoryLogic.minutesLabel(sample.minutes)). \(sample.summary)")
     }
 }
 
@@ -651,7 +652,7 @@ struct StoryReturningView: View {
     var body: some View {
         ZStack {
             StoryScenery(
-                progress: StoryPage.launch.progress,
+                progress: StoryPage.guide.progress,
                 isAnimating: scenePhase == .active,
                 reduceMotion: reduceMotion
             )
@@ -667,9 +668,6 @@ struct StoryReturningView: View {
                             color: Theme.plum
                         )
                         .accessibilityAddTraits(.isHeader)
-                        Text(companion.map { "\($0.displayName) has questions about Earth. Ready for another detour?" } ?? "Ready for another detour?")
-                            .font(.title3)
-                            .foregroundStyle(Theme.plum)
                     }
                     .padding(Theme.margin)
                     .frame(maxWidth: .infinity, alignment: .leading)

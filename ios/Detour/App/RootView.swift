@@ -33,7 +33,10 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
-            Task { await app.refreshCalendar() }
+            Task {
+                await app.renewSessionIfStale()
+                await app.refreshCalendar()
+            }
         }
         .onChange(of: app.userId) { _, _ in
             Task { await app.refreshCalendar() }
@@ -50,9 +53,6 @@ struct LaunchView: View {
             VStack(spacing: Theme.rhythm * 2) {
                 AlienView(alien: app.companion?.alien ?? .sunny, coat: app.companion?.coat ?? .original).frame(width: 130)
                 DetourWordmark(size: .largeTitle)
-                Text("Opening a real local session.")
-                    .font(Theme.body())
-                    .foregroundStyle(Theme.inkSoft)
                 ProgressView()
                     .tint(Theme.ink)
                     .accessibilityLabel("Loading")
