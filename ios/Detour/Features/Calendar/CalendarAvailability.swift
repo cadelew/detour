@@ -143,6 +143,22 @@ final class CalendarAvailability {
         }
     }
 
+    /// Busy spans for the crew time grid, asking for access if needed. Nil when access is refused.
+    func busySpans(in window: DateInterval) async -> [DateInterval]? {
+        switch source.authorizationStatus() {
+        case .notDetermined, .writeOnly:
+            guard (try? await source.requestFullAccess()) == true else { return nil }
+        case .denied, .restricted:
+            return nil
+        case .fullAccess:
+            break
+        }
+        guard source.authorizationStatus() == .fullAccess,
+              let events = try? await source.fetchEvents(from: window.start, to: window.end)
+        else { return nil }
+        return CalendarGapLogic.busySpans(from: events, window: window)
+    }
+
     func disconnect() {
         generation += 1
         optedIn = false

@@ -29,6 +29,16 @@ enum CrewJSON {
 
 struct CrewListResponse: Codable, Equatable, Sendable {
     var crews: [Crew]
+    var limits: CrewLimits? = nil
+}
+
+/// What this account can still do. The server decides; the app only explains it.
+struct CrewLimits: Codable, Equatable, Sendable {
+    var pro: Bool
+    var canCreate: Bool
+    /// Every crew you are in, including ones that don't use your free spot.
+    var total: Int
+    var maxTotal: Int
 }
 
 struct Crew: Codable, Equatable, Sendable, Identifiable {
@@ -38,6 +48,23 @@ struct Crew: Codable, Equatable, Sendable, Identifiable {
     var members: [Member]
     var invites: [InviteInfo]
     var plans: [Plan]
+    /// Someone in this crew has Detour Pro, so it is bigger and uses nobody's free spot.
+    var pro = false
+    var maxMembers = 6
+}
+
+extension Crew {
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        ownerId = try values.decode(String.self, forKey: .ownerId)
+        members = try values.decode([Member].self, forKey: .members)
+        invites = try values.decode([InviteInfo].self, forKey: .invites)
+        plans = try values.decode([Plan].self, forKey: .plans)
+        pro = try values.decodeIfPresent(Bool.self, forKey: .pro) ?? false
+        maxMembers = try values.decodeIfPresent(Int.self, forKey: .maxMembers) ?? 6
+    }
 }
 
 struct Member: Codable, Equatable, Sendable, Identifiable {
@@ -93,6 +120,16 @@ extension Grant: Codable {
         try container.encode(intervals, forKey: .intervals)
         try container.encode(updatedAt, forKey: .updatedAt)
     }
+}
+
+struct Overlap: Codable, Equatable, Sendable {
+    var respondedCount: Int
+    /// One per requested cell. Zero also covers "only one person".
+    var counts: [Int]
+}
+
+struct OverlapBody: Encodable, Equatable {
+    var cells: [TimeIntervalDTO]
 }
 
 struct SuggestionsResponse: Codable, Equatable, Sendable {

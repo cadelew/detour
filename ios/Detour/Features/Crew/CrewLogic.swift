@@ -10,6 +10,23 @@ enum CrewRSVP: String, Equatable {
     case declined
 }
 
+/// The crew limits the server enforces, kept here so the app's words about them agree.
+enum CrewRules {
+    static let freeCrews = 1
+    static let maxCrews = 8
+    static let freeCrewSize = 6
+    static let proCrewSize = 12
+}
+
+/// What the two ways into a crew should offer right now.
+enum CrewAddState: Equatable {
+    case open
+    /// Your free spot is taken: a new crew needs Pro, though you can still join a Pro crew.
+    case locked
+    /// Nobody gets past this, with Pro or without.
+    case maxed
+}
+
 enum CrewLogic {
     static let nameLimit = 48
     static let optionMin = 2
@@ -213,6 +230,21 @@ enum CrewLogic {
         crew.members.filter { $0.id != userId }
     }
 
+    /// Unknown limits leave both open; the server still has the last word.
+    static func addState(_ limits: CrewLimits?) -> CrewAddState {
+        guard let limits else { return .open }
+        if limits.total >= limits.maxTotal { return .maxed }
+        return limits.canCreate || limits.pro ? .open : .locked
+    }
+
+    static func memberCountText(_ crew: Crew) -> String {
+        "\(crew.members.count) of \(crew.maxMembers)"
+    }
+
+    static func isFull(_ crew: Crew) -> Bool {
+        crew.members.count >= crew.maxMembers
+    }
+
     static func emptyGrant() -> Grant {
         Grant(intervals: [], updatedAt: nil)
     }
@@ -233,6 +265,10 @@ enum CrewFailure: Equatable {
     case overlapChanged
     case closed
     case alreadyMember
+    /// Pro would allow it.
+    case crewLimit
+    case crewMax
+    case crewFull
     case rateLimited
     case invalid(String)
     case other(String)
@@ -249,6 +285,9 @@ enum CrewFailure: Equatable {
             case "overlap_changed": return .overlapChanged
             case "closed": return .closed
             case "already_member": return .alreadyMember
+            case "crew_limit": return .crewLimit
+            case "crew_max": return .crewMax
+            case "crew_full": return .crewFull
             case "rate_limited":
                 if let retry = api.retryAfter {
                     return .other("Too many tries. Try again in \(retry) seconds.")
@@ -272,6 +311,9 @@ enum CrewFailure: Equatable {
         return .other(error.localizedDescription)
     }
 
+    /// When joining, crew_limit also covers a free crew that is already full, which Pro would open up.
+    static let joinLimitMessage = "You're already in a crew, or this one is full."
+
     var message: String {
         switch self {
         case .offline:
@@ -294,6 +336,12 @@ enum CrewFailure: Equatable {
             return "This poll is closed."
         case .alreadyMember:
             return "You're already in this crew."
+        case .crewLimit:
+            return "You can be in one crew for now."
+        case .crewMax:
+            return "You're already in \(CrewRules.maxCrews) crews."
+        case .crewFull:
+            return "That crew is full."
         case .rateLimited:
             return "Too many tries. Wait a minute and try again."
         case .invalid(let message), .other(let message):

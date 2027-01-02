@@ -1,34 +1,5 @@
 import SwiftUI
 
-/// The way in from a crew's page.
-struct DenDoorwayCard: View {
-    let crewId: String
-
-    var body: some View {
-        NavigationLink(value: CrewRoute.den(crewId)) {
-            HStack(spacing: 12) {
-                HStack(alignment: .bottom, spacing: -8) {
-                    AlienView(alien: .noodle).frame(height: 74)
-                    AlienView(alien: .sunny).frame(height: 60)
-                }
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Go to the den").font(DenPalette.title(.title3))
-                    Text("Your crew's lore lives here").font(DenPalette.body(.subheadline))
-                }
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .cartoonCard(DenPalette.grape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("open-den")
-    }
-}
-
 struct DenView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -46,9 +17,11 @@ struct DenView: View {
     @State private var stage = DenStage()
     @State private var photos = DenPhotoCache()
     @State private var images: [String: UIImage] = [:]
+    @State private var onScreen = false
+    @State private var landing: CrewLanding?
     private let partyStore = KitchenPartyStore()
 
-    private var covered: Bool { openLore != nil || showAll || scenePhase != .active }
+    private var covered: Bool { openLore != nil || showAll || landing != nil || scenePhase != .active }
 
     var body: some View {
         ZStack {
@@ -73,8 +46,11 @@ struct DenView: View {
         .foregroundStyle(DenPalette.ink)
         .navigationTitle(den?.name ?? "The den")
         .navigationBarTitleDisplayMode(.inline)
+        // The tab's own page hides its bar, and the den is pushed straight from it.
+        .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .preference(key: HidesDetourTabBar.self, value: true)
+        // Only while the den is the page on top, so the crew page keeps the tab bar.
+        .preference(key: HidesDetourTabBar.self, value: onScreen)
         .toolbar {
             if let den, !den.lore.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -83,16 +59,33 @@ struct DenView: View {
                         .accessibilityIdentifier("all-lore")
                 }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink(value: CrewRoute.hub(crewId)) {
+                    Label("Crew", systemImage: "person.2")
+                }
+                .tint(DenPalette.ink)
+                .accessibilityLabel("Crew")
+                .accessibilityIdentifier("den-crew")
+            }
         }
-        .task(id: "\(app.userId)-\(app.revision)") { await load() }
+        // Also runs again on the way back from the crew page, which picks up its changes.
+        .task(id: "\(app.userId)-\(app.revision)") {
+            await load()
+            await discoverAliens()
+        }
         .task(id: den?.lore.map(\.id)) { await loadImages() }
+        .onDisappear { onScreen = false }
         .onAppear {
+            onScreen = true
             stage.calm = reduceMotion
             stage.onOpen = { openLore = $0 }
             stage.sound.prepare()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await load() } }
+        }
+        .fullScreenCover(item: $landing) { landing in
+            AlienDiscoveryView(strangers: landing.strangers, companion: app.companion, onMeet: app.meetAliens) { self.landing = nil }
         }
         .sheet(item: $openLore) { lore in
             LoreDetailView(
@@ -130,9 +123,9 @@ struct DenView: View {
             }
             .cartoonCard(.white)
         } else if members.count == 1, DenLayout(den: den, members: [app.userId], userId: app.userId, hung: store.hung).hand.isEmpty {
-            Text("Invite a friend from the crew page. Lore can't be canon until someone else agrees.")
-                .font(DenPalette.body(.subheadline))
-                .cartoonCard(.white)
+            NavigationLink("Invite a friend", value: CrewRoute.hub(crewId))
+                .buttonStyle(CartoonButtonStyle())
+                .accessibilityIdentifier("den-invite")
         }
     }
 
@@ -146,6 +139,16 @@ struct DenView: View {
     }
 
     private var store: DenRoomStore { DenRoomStore(userId: app.userId, crewId: crewId) }
+
+    /// Introduces anyone whose alien you haven't met, once this screen has settled.
+    @MainActor
+    private func discoverAliens() async {
+        try? await Task.sleep(for: .seconds(0.6))
+        guard !Task.isCancelled, onScreen, landing == nil else { return }
+        guard openLore == nil, !showAll, openAfterList == nil else { return }
+        let strangers = app.strangers(in: members)
+        if !strangers.isEmpty { landing = CrewLanding(strangers: strangers) }
+    }
 
     @MainActor
     private func load() async {

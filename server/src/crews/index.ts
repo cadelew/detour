@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { ApiError, body, type Env } from "../core.js";
+import type { SQL } from "../db.js";
 import {
   blocked,
   blockedWithAnyMember,
@@ -18,6 +19,7 @@ import {
   loadPlanForViewer,
   lockCrew,
   lockPlan,
+  lockUsers,
   lookupInvite,
   mintInviteToken,
   notFound,
@@ -38,6 +40,8 @@ import {
   shareLore,
   voteCanon,
 } from "./den.js";
+import { hasFriendship, removeFriendship } from "../friends.js";
+import { requireRoomToCreate, requireRoomToJoin } from "./limits.js";
 import { coveringCount, displayedFreeCount, suggestSlots } from "./slots.js";
 import { ID_RE, TIME_RE, toIso } from "./time.js";
 
@@ -58,6 +62,9 @@ const AvailabilityBody = z.strictObject({
 });
 const SuggestionsBody = z.strictObject({
   minutes: Minutes,
+});
+const OverlapBody = z.strictObject({
+  cells: z.array(z.strictObject({ start: Time, end: Time })).min(1).max(168),
 });
 const CreatePlanBody = z.strictObject({
   start: Time,
@@ -130,11 +137,15 @@ function trimmedOptions(options: string[]): string[] {
   return labels;
 }
 
+/** Reporting and blocking reach crewmates, friends, and requests either way. */
+async function canActOn(sql: SQL, userId: string, targetId: string): Promise<boolean> {
+  return (await shareCrew(sql, userId, targetId)) || (await hasFriendship(sql, userId, targetId));
+}
+
 export const crewRoutes = new Hono<Env>();
 
 crewRoutes.get("/crews", async (c) => {
-  const crews = await listCrews(c.var.db, c.var.userId, c.var.now);
-  return c.json({ crews });
+  return c.json(await listCrews(c.var.db, c.var.userId, c.var.now));
 });
 
 crewRoutes.post("/crews", async (c) => {
@@ -143,6 +154,8 @@ crewRoutes.post("/crews", async (c) => {
   const crew = await c.var.db.tx(async (sql) => {
     const id = randomUUID();
     const now = c.var.now.toISOString();
+    await lockUsers(sql, [c.var.userId]);
+    await requireRoomToCreate(sql, c.var.userId, c.var.now);
     await sql.query(
       `INSERT INTO crews (id, name, owner_id, created_at) VALUES ($1, $2, $3, $4)`,
       [id, name, c.var.userId, now],
@@ -171,6 +184,20 @@ crewRoutes.delete("/crews/:id/membership", async (c) => {
       forbidden("The owner cannot leave the crew");
     }
     await purgeMemberContributions(sql, crewId, c.var.userId);
+  });
+  return c.json({ ok: true });
+});
+
+// The host can remove someone. It clears the same things as leaving.
+crewRoutes.delete("/crews/:id/members/:userId", async (c) => {
+  const crewId = requireId(c.req.param("id"));
+  const targetId = requireId(c.req.param("userId"));
+  await c.var.db.tx(async (sql) => {
+    await lockCrew(sql, crewId);
+    await requireOwner(sql, crewId, c.var.userId);
+    if (targetId === c.var.userId) forbidden("The owner cannot leave the crew");
+    if (!(await isMember(sql, crewId, targetId))) notFound("Member not found");
+    await purgeMemberContributions(sql, crewId, targetId);
   });
   return c.json({ ok: true });
 });
@@ -224,6 +251,7 @@ crewRoutes.post("/invites/redeem", async (c) => {
   return withRateLimit(c, async () => {
     const crew = await c.var.db.tx(async (sql) => {
       await hitRateLimit(sql, c.var.userId, "invite_redeem", c.var.now);
+      await lockUsers(sql, [c.var.userId]);
       const digest = digestToken(input.token);
       const preview = await lookupInvite(sql, digest);
       if (!preview || inviteInactive(preview, c.var.now)) {
@@ -238,6 +266,7 @@ crewRoutes.post("/invites/redeem", async (c) => {
         throw new ApiError(409, "already_member", "Already a member of this crew");
       }
       if (await blockedWithAnyMember(sql, invite.crewId, c.var.userId)) blocked();
+      await requireRoomToJoin(sql, invite.crewId, c.var.userId, c.var.now);
       const consumed = await sql.query<{ id: string }>(
         `UPDATE crew_invites
          SET consumed_at = $2, consumed_by = $3
@@ -310,6 +339,19 @@ crewRoutes.delete("/crews/:id/availability", async (c) => {
     );
   });
   return c.json({ ok: true });
+});
+
+// Counts for the "Find a time" grid. Same rule as suggestions: never names, and a
+// count below two reads as zero so one person's hours aren't singled out.
+crewRoutes.post("/crews/:id/availability/overlap", async (c) => {
+  const crewId = requireId(c.req.param("id"));
+  const input = await body(c, OverlapBody);
+  await requireMember(c.var.db, crewId, c.var.userId);
+  const grants = await loadMemberGrants(c.var.db, crewId, c.var.now);
+  return c.json({
+    respondedCount: grants.filter((grant) => grant.intervals.length > 0).length,
+    counts: input.cells.map((cell) => displayedFreeCount(coveringCount(grants, cell.start, cell.end))),
+  });
 });
 
 crewRoutes.post("/crews/:id/availability/suggestions", async (c) => {
@@ -488,8 +530,8 @@ crewRoutes.post("/reports", async (c) => {
     throw new ApiError(422, "invalid", "Cannot report yourself");
   }
   await c.var.db.tx(async (sql) => {
-    if (!(await shareCrew(sql, c.var.userId, input.userId))) {
-      forbidden("You can only report a current crewmate");
+    if (!(await canActOn(sql, c.var.userId, input.userId))) {
+      forbidden("You can't report this person");
     }
     await sql.query(
       `INSERT INTO reports (id, reporter_id, target_id, reason, created_at)
@@ -506,13 +548,15 @@ crewRoutes.post("/blocks", async (c) => {
     throw new ApiError(422, "invalid", "Cannot block yourself");
   }
   await c.var.db.tx(async (sql) => {
+    // Before the crew locks, so a request or join between these two can't slip past the block.
+    await lockUsers(sql, [c.var.userId, input.userId]);
     const existing = await sql.query<{ ok: number }>(
       `SELECT 1::int AS ok FROM blocks WHERE blocker_id = $1 AND target_id = $2`,
       [c.var.userId, input.userId],
     );
     const repeat = existing.length > 0;
-    if (!repeat && !(await shareCrew(sql, c.var.userId, input.userId))) {
-      forbidden("You can only block a current crewmate");
+    if (!repeat && !(await canActOn(sql, c.var.userId, input.userId))) {
+      forbidden("You can't block this person");
     }
     const shared = await sql.query<{ crewId: string; ownerId: string }>(
       `SELECT c.id AS "crewId", c.owner_id AS "ownerId"
@@ -531,6 +575,7 @@ crewRoutes.post("/blocks", async (c) => {
         [c.var.userId, input.userId, c.var.now.toISOString()],
       );
     }
+    await removeFriendship(sql, c.var.userId, input.userId);
     for (const row of shared) {
       if (row.ownerId === c.var.userId) {
         await purgeMemberContributions(sql, row.crewId, input.userId);

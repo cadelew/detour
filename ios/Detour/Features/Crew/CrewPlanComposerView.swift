@@ -23,7 +23,7 @@ struct CrewPlanComposerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 CrewEyebrow(text: "Planning")
-                CrewTitle(text: isOwner ? "Find a time" : "See overlap", size: .title)
+                CrewTitle(text: isOwner ? "Make a plan" : "See overlap", size: .title)
                 CrewMutedText(text: "Suggestions use opted-in ranges only. Missing or expired availability never counts as free.")
                 content
             }

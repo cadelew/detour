@@ -17,6 +17,10 @@ enum CrewAPI {
         try await api.send("DELETE", "/crews/\(crewId)/membership")
     }
 
+    static func removeMember(api: APIClient, crewId: String, userId: String) async throws -> OK {
+        try await api.send("DELETE", "/crews/\(crewId)/members/\(userId)")
+    }
+
     static func createInvite(api: APIClient, crewId: String) async throws -> CreatedInvite {
         try await api.send("POST", "/crews/\(crewId)/invites", body: EmptyJSONBody())
     }
@@ -47,6 +51,10 @@ enum CrewAPI {
 
     static func revokeAvailability(api: APIClient, crewId: String) async throws -> OK {
         try await api.send("DELETE", "/crews/\(crewId)/availability")
+    }
+
+    static func overlap(api: APIClient, crewId: String, cells: [TimeIntervalDTO]) async throws -> Overlap {
+        try await api.send("POST", "/crews/\(crewId)/availability/overlap", body: OverlapBody(cells: cells))
     }
 
     static func suggestions(

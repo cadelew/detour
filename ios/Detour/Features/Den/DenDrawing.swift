@@ -54,7 +54,7 @@ extension Alien {
             body: Path(den: "M0 -148C24 -148 31 -128 31 -106C31 -88 36 -68 36 -46C36 -20 24 -9 0 -9C-24 -9 -36 -20 -36 -46C-36 -68 -31 -88 -31 -106C-31 -128 -24 -148 0 -148Z"),
             restingLid: 0.45, restingMouth: .smirk, mouthY: -80, shoulder: CGPoint(x: 25, y: -62), hip: 14, cheek: CGPoint(x: 21, y: -86),
             eyes: [(CGPoint(x: -13, y: -106), 12), (CGPoint(x: 14, y: -106), 12)], pitch: 190, speed: 0.8,
-            lines: ["No.", "I felt that.", "Rude.", "I am telling the couch.", "Fine. One more."], fedUp: "I will remember this.", flying: "I allowed this."),
+            lines: ["No.", "I felt that.", "Rude.", "I'm telling the couch.", "Fine. One more."], fedUp: "I'll remember this.", flying: "I allowed this."),
     ]
 }
 

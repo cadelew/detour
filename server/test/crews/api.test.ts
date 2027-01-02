@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setup } from "../harness.js";
-import { api, errorCode, json, PLAN_START, WINDOW, type Session } from "./helpers.js";
+import { api, errorCode, grantPro, json, PLAN_START, WINDOW, type Session } from "./helpers.js";
 
 type Crew = {
   id: string;
@@ -279,6 +279,37 @@ describe("crew API", () => {
     expect(manual.status).toBe(200);
   });
 
+  it("counts overlap for the time grid without naming anyone", async () => {
+    const { app, login } = await boot();
+    const alex = await login("alex");
+    const sam = await login("sam");
+    const jo = await login("jo");
+    const crew = await createCrew(app, alex);
+    await inviteAndJoin(app, alex, sam, crew.id);
+    const overlap = () => api(app, alex, "POST", `/crews/${crew.id}/availability/overlap`, { cells: [WINDOW] });
+
+    await api(app, alex, "PUT", `/crews/${crew.id}/availability`, { intervals: [WINDOW] });
+    expect(await json(await overlap())).toEqual({ respondedCount: 1, counts: [0] });
+    await api(app, sam, "PUT", `/crews/${crew.id}/availability`, { intervals: [WINDOW] });
+    expect(await json(await overlap())).toEqual({ respondedCount: 2, counts: [2] });
+    const outsider = await api(app, jo, "POST", `/crews/${crew.id}/availability/overlap`, { cells: [WINDOW] });
+    expect(outsider.status).toBe(404);
+  });
+
+  it("lets only the host remove a member", async () => {
+    const { app, login } = await boot();
+    const alex = await login("alex");
+    const sam = await login("sam");
+    const crew = await createCrew(app, alex);
+    await inviteAndJoin(app, alex, sam, crew.id);
+
+    expect((await api(app, sam, "DELETE", `/crews/${crew.id}/members/${alex.id}`)).status).toBe(403);
+    expect((await api(app, alex, "DELETE", `/crews/${crew.id}/members/${alex.id}`)).status).toBe(403);
+    expect((await api(app, alex, "DELETE", `/crews/${crew.id}/members/${sam.id}`)).status).toBe(200);
+    expect((await api(app, sam, "GET", `/crews/${crew.id}`)).status).toBe(404);
+    expect((await api(app, alex, "DELETE", `/crews/${crew.id}/members/${sam.id}`)).status).toBe(404);
+  });
+
   it("prevents blocked rejoin and purges shared membership", async () => {
     const { app, login } = await boot();
     const alex = await login("alex");
@@ -369,6 +400,7 @@ describe("crew API", () => {
     const { app, db, login } = await boot();
     const alex = await login("alex");
     const sam = await login("sam");
+    await grantPro(db, sam.id);
     const owned = await createCrew(app, alex, "Alex Crew");
     await inviteAndJoin(app, alex, sam, owned.id);
     const samCrew = await createCrew(app, sam, "Sam Crew");

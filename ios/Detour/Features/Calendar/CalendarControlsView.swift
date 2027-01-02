@@ -7,18 +7,13 @@ struct CalendarControlsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                ProfileIcon(symbol: "calendar", fill: Theme.sky)
                 statusCopy
                 Spacer(minLength: 8)
                 actionButton
             }
-            if let next = calendar.nextFree, calendar.isConnected {
-                Text(nextGapCopy(next))
-                    .font(.caption)
-                    .foregroundStyle(Theme.inkSoft)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let message = calendar.statusMessage, calendar.connectionState != .connected {
+            if let message = calendar.statusMessage, calendar.connectionState != .connected, calendar.connectionState != .manual {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(Theme.inkSoft)
@@ -34,11 +29,9 @@ struct CalendarControlsView: View {
                 .accessibilityHint("Opens system settings so you can change calendar permission")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .paperCard(padding: 0)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calendar-controls")
         .sheet(isPresented: $showExplanation) {
@@ -53,16 +46,9 @@ struct CalendarControlsView: View {
     }
 
     private var statusCopy: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.plum)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(Theme.inkSoft)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
+        Text(title)
+            .font(Theme.body(.body).weight(.semibold))
+            .foregroundStyle(Theme.ink)
     }
 
     @ViewBuilder
@@ -97,7 +83,7 @@ struct CalendarControlsView: View {
     private var title: String {
         switch calendar.connectionState {
         case .manual:
-            return "Manual time"
+            return "Calendar"
         case .connecting:
             return "Connecting"
         case .connected:
@@ -117,31 +103,6 @@ struct CalendarControlsView: View {
         case .failed:
             return "Calendar unavailable"
         }
-    }
-
-    private var subtitle: String {
-        switch calendar.connectionState {
-        case .manual:
-            return "Quest length uses your profile window."
-        case .connecting:
-            return "Waiting for iOS calendar access."
-        case .connected:
-            if calendar.freeNowMinutes == 0 {
-                return "Later free time is shown separately."
-            }
-            return "On-device calendars, including Google synced to iOS."
-        case .denied, .restricted, .needsFullAccess, .failed:
-            return "Manual mode until calendar access works."
-        }
-    }
-
-    private func nextGapCopy(_ interval: DateInterval) -> String {
-        let formatter = DateIntervalFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return "Next free \(formatter.string(from: interval.start, to: interval.end))"
     }
 
     private func startConnect() {
