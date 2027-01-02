@@ -21,6 +21,11 @@ struct AlienLook {
     var lines: [String]
     var fedUp: String
     var flying: String
+    /// Where a hat's brim sits on the head, how wide it is and how it leans.
+    var brim: (y: CGFloat, width: CGFloat, tilt: Double)
+    /// The middle of the neckwear band, how far out it reaches and how much it curves.
+    var collar: (y: CGFloat, half: CGFloat, sag: CGFloat)
+    var outfit = Outfit.none
 }
 
 struct AlienPose {
@@ -42,19 +47,22 @@ extension Alien {
             body: Path(den: "M0 -110C36 -110 54 -82 54 -50C54 -20 36 -9 0 -9C-36 -9 -54 -20 -54 -50C-54 -82 -36 -110 0 -110Z"),
             restingMouth: .smile, mouthY: -40, shoulder: CGPoint(x: 45, y: -46), hip: 21, cheek: CGPoint(x: 40, y: -47),
             eyes: [(CGPoint(x: -19, y: -72), 16), (CGPoint(x: 19, y: -74), 21)], pitch: 330, speed: 1.25,
-            lines: ["hehe", "again!", "AGAIN", "hehehehe", "ok my tooth hurts"], fedUp: "too much hehe", flying: "WHEEEE"),
+            lines: ["hehe", "again!", "AGAIN", "hehehehe", "ok my tooth hurts"], fedUp: "too much hehe", flying: "WHEEEE",
+            brim: (-99, 60, -6), collar: (-15, 43, 7)),
         .oneEye: AlienLook(
             height: 96, width: 56, color: Color(denHex: 0xF58A78), shade: Color(denHex: 0xE07060),
             body: Path(den: "M0 -94C38 -94 59 -76 59 -49C59 -22 38 -9 0 -9C-38 -9 -59 -22 -59 -49C-59 -76 -38 -94 0 -94Z"),
             restingMouth: .wobble, mouthY: -27, shoulder: CGPoint(x: 49, y: -46), hip: 24, cheek: CGPoint(x: 41, y: -38),
             eyes: [(CGPoint(x: 0, y: -62), 25)], pitch: 440, speed: 1.05,
-            lines: ["eep", "not the eye!", "who did that", "it was you", "I live here!"], fedUp: "I need a minute.", flying: "NOPE NOPE NOPE"),
+            lines: ["eep", "not the eye!", "who did that", "it was you", "I live here!"], fedUp: "I need a minute.", flying: "NOPE NOPE NOPE",
+            brim: (-89, 56, -5), collar: (-7, 46, 11)),
         .noodle: AlienLook(
             height: 150, width: 34, color: Color(denHex: 0x7FB0E6), shade: Color(denHex: 0x6797D3),
             body: Path(den: "M0 -148C24 -148 31 -128 31 -106C31 -88 36 -68 36 -46C36 -20 24 -9 0 -9C-24 -9 -36 -20 -36 -46C-36 -68 -31 -88 -31 -106C-31 -128 -24 -148 0 -148Z"),
             restingLid: 0.45, restingMouth: .smirk, mouthY: -80, shoulder: CGPoint(x: 25, y: -62), hip: 14, cheek: CGPoint(x: 21, y: -86),
             eyes: [(CGPoint(x: -13, y: -106), 12), (CGPoint(x: 14, y: -106), 12)], pitch: 190, speed: 0.8,
-            lines: ["No.", "I felt that.", "Rude.", "I'm telling the couch.", "Fine. One more."], fedUp: "I'll remember this.", flying: "I allowed this."),
+            lines: ["No.", "I felt that.", "Rude.", "I'm telling the couch.", "Fine. One more."], fedUp: "I'll remember this.", flying: "I allowed this.",
+            brim: (-135, 49, 5), collar: (-51, 34, 5)),
     ]
 }
 
@@ -88,16 +96,16 @@ extension Path {
 enum DenDrawing {
     static let ink = DenPalette.ink
 
-    private static func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ ry: CGFloat? = nil) -> Path {
+    static func dot(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ ry: CGFloat? = nil) -> Path {
         Path(ellipseIn: CGRect(x: x - r, y: y - (ry ?? r), width: r * 2, height: (ry ?? r) * 2))
     }
 
-    private static func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 0) -> Path {
+    static func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 0) -> Path {
         Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r, style: .continuous)
     }
 
-    private static func line(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
-    private static func hex(_ value: UInt32) -> GraphicsContext.Shading { .color(Color(denHex: value)) }
+    static func line(_ width: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round) }
+    static func hex(_ value: UInt32) -> GraphicsContext.Shading { .color(Color(denHex: value)) }
 
     // MARK: Aliens
 
@@ -111,6 +119,14 @@ enum DenDrawing {
     private static let wobble = Path(den: "M-20 0Q-15 -7 -10 0Q-5 7 0 0Q5 -7 10 0Q15 7 20 0")
     private static let openMouth = Path(den: "M-17 -5Q0 -8 17 -5Q15 17 0 17Q-15 17 -17 -5Z")
 
+    private static let antennaeEnds = Path(den: "M-17 -153Q-19 -160 -24 -164M17 -153Q19 -160 24 -164")
+
+    private static func antennaeTips(_ look: AlienLook, through: Bool, in context: GraphicsContext) {
+        if through { context.stroke(antennaeEnds, with: .color(look.shade), style: line(5)) }
+        context.fill(dot(-25, -166, 7), with: hex(0xF0C56E))
+        context.fill(dot(25, -166, 7), with: hex(0xF0C56E))
+    }
+
     static func alien(_ look: AlienLook, pose: AlienPose, in context: GraphicsContext) {
         for side in [CGFloat(-1), 1] {
             var arm = context
@@ -122,19 +138,20 @@ enum DenDrawing {
             leg.rotate(by: .degrees(side * pose.stride))
             leg.stroke(Path(den: "M0 0V7"), with: .color(look.shade), style: line(15))
         }
+        // A flower sits to one side; every other hat covers the tuft or curl.
+        let coversTop = look.outfit.hat != nil && look.outfit.hat != .flower
         let tooth: Bool
         switch look.restingMouth {
         case .smile:
             context.fill(horns, with: hex(0xF6EFE0))
-            context.fill(tuft, with: .color(look.color))
+            if !coversTop { context.fill(tuft, with: .color(look.color)) }
             tooth = true
         case .smirk:
             context.stroke(antennae, with: .color(look.shade), style: line(5))
-            context.fill(dot(-25, -166, 7), with: hex(0xF0C56E))
-            context.fill(dot(25, -166, 7), with: hex(0xF0C56E))
+            antennaeTips(look, through: false, in: context)
             tooth = false
         default:
-            context.stroke(curl, with: .color(look.shade), style: line(7))
+            if !coversTop { context.stroke(curl, with: .color(look.shade), style: line(7)) }
             tooth = false
         }
         context.fill(look.body, with: .color(look.color))
@@ -150,6 +167,8 @@ enum DenDrawing {
                 eye.fill(box(center.x - r - 1, center.y - r - 1, r * 2 + 2, (r * 2 + 2) * pose.lid), with: .color(look.shade))
             }
         }
+        // Neckwear goes on before the mouth, so it can never cover it.
+        if let neck = look.outfit.neck { neckwear(neck, collar: look.collar, in: context) }
         var mouth = context
         mouth.translateBy(x: 0, y: look.mouthY)
         switch pose.mouth {
@@ -164,6 +183,16 @@ enum DenDrawing {
         }
         if tooth, pose.mouth == .smile || pose.mouth == .open {
             mouth.fill(box(-7, pose.mouth == .open ? -7 : 3, 9, 10, 2), with: .color(.white))
+        }
+        if let glasses = look.outfit.glasses { self.glasses(glasses, eyes: look.eyes, edge: look.width * 0.93, in: context) }
+        if let worn = look.outfit.hat {
+            var top = context
+            top.translateBy(x: 0, y: look.brim.y)
+            top.rotate(by: .degrees(look.brim.tilt))
+            top.scaleBy(x: look.brim.width / 60, y: look.brim.width / 60)
+            hat(worn, in: top)
+            // Antennae poke through soft hats, and stand behind the rest.
+            if look.restingMouth == .smirk { antennaeTips(look, through: worn == .beanie || worn == .cap, in: context) }
         }
     }
 

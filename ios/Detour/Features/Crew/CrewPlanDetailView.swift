@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CrewPlanDetailView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let crewId: String
     let planId: String
@@ -14,6 +15,7 @@ struct CrewPlanDetailView: View {
     @State private var actionMessage: String?
     @State private var isWorking = false
     @State private var confirmOption: PlanOption?
+    @State private var confirms = 0
 
     var body: some View {
         ScrollView {
@@ -22,6 +24,7 @@ struct CrewPlanDetailView: View {
             }
             .padding(CrewChrome.margin)
         }
+        .overlay { ConfettiBurst(trigger: confirms) }
         .crewScreen()
         .navigationTitle("Plan")
         .navigationBarTitleDisplayMode(.inline)
@@ -51,7 +54,12 @@ struct CrewPlanDetailView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading && plan == nil {
-            CrewLoadingState(label: "Loading plan")
+            VStack(spacing: 20) {
+                SkeletonCard(height: 120)
+                SkeletonRows(count: 3, height: 64)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading plan")
         } else if let errorMessage, plan == nil {
             CrewBanner(text: errorMessage) {
                 Task { await load(showSpinner: true) }
@@ -65,11 +73,10 @@ struct CrewPlanDetailView: View {
             if let actionMessage {
                 CrewBanner(text: actionMessage)
             }
-            header(plan)
-            options(plan)
-            voteBlock(plan)
-            confirmBlock(plan)
-            rsvpBlock(plan)
+            header(plan).entrance(0)
+            options(plan).entrance(1)
+            confirmBlock(plan).entrance(2)
+            rsvpBlock(plan).entrance(3)
         }
     }
 
@@ -103,58 +110,40 @@ struct CrewPlanDetailView: View {
         }
     }
 
+    /// The options are the vote buttons while the poll is open.
     private func options(_ plan: Plan) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            CrewEyebrow(text: "Options")
-            CrewCard {
-                ForEach(plan.options) { option in
-                    CrewPollOptionRow(
-                        label: option.label,
-                        votes: option.votes,
-                        selected: plan.myVoteId == option.id || plan.selectedOptionId == option.id
-                    )
-                    if plan.myVoteId == option.id {
-                        CrewStatusChip(text: "Your vote")
-                    }
-                    if plan.selectedOptionId == option.id {
-                        CrewStatusChip(text: "Host pick")
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func voteBlock(_ plan: Plan) -> some View {
-        let now = Date()
-        VStack(alignment: .leading, spacing: 12) {
-            CrewEyebrow(text: "Vote")
-            if CrewLogic.canVote(plan, now: now) {
-                CrewMutedText(text: "A vote is separate from RSVP. You can change it until the host confirms or the start time arrives.")
-                ForEach(plan.options) { option in
-                    CrewSecondaryButton(
-                        title: plan.myVoteId == option.id ? "Voted \(option.label)" : "Vote \(option.label)",
-                        enabled: !isWorking
-                    ) {
+        let open = CrewLogic.canVote(plan, now: Date())
+        let closed = CrewLogic.planState(plan) == .poll ? "Voting closed" : "Options"
+        return VStack(alignment: .leading, spacing: 12) {
+            CrewEyebrow(text: open ? "Vote" : closed)
+            ForEach(plan.options) { option in
+                if open {
+                    Button {
                         Task { await vote(option) }
+                    } label: {
+                        optionCard(option, in: plan, chosen: plan.myVoteId == option.id)
                     }
+                    .buttonStyle(SquishButtonStyle())
+                    .disabled(isWorking)
+                    .accessibilityAddTraits(plan.myVoteId == option.id ? .isSelected : [])
+                } else {
+                    optionCard(option, in: plan, chosen: plan.selectedOptionId == option.id)
                 }
-            } else if CrewLogic.planState(plan) == .poll {
-                CrewEmptyState(
-                    title: "Voting closed",
-                    detail: "This poll closed when the start time arrived."
-                )
-            } else {
-                CrewMutedText(text: votedClosedCopy(plan))
             }
         }
     }
 
-    private func votedClosedCopy(_ plan: Plan) -> String {
-        if let option = CrewLogic.votedOption(in: plan) {
-            return "You voted for \(option.label). Voting closed when the host confirmed."
+    private func optionCard(_ option: PlanOption, in plan: Plan, chosen: Bool) -> some View {
+        VStack(alignment: .leading, spacing: CrewChrome.rhythm) {
+            CrewPollOptionRow(label: option.label, votes: option.votes, selected: chosen)
+            if plan.myVoteId == option.id {
+                CrewStatusChip(text: "Your vote")
+            }
+            if plan.selectedOptionId == option.id {
+                CrewStatusChip(text: "Host pick")
+            }
         }
-        return "Voting closed when the host confirmed."
+        .paperCard(chosen ? Theme.lime : .white)
     }
 
     @ViewBuilder
@@ -162,7 +151,6 @@ struct CrewPlanDetailView: View {
         if let crew, CrewLogic.canConfirm(crew, userId: app.userId, plan: plan, now: Date()) {
             VStack(alignment: .leading, spacing: 12) {
                 CrewEyebrow(text: "Host confirmation")
-                CrewMutedText(text: "Confirming rechecks live overlap. A manual time with zero overlap is allowed.")
                 ForEach(plan.options) { option in
                     CrewPrimaryButton(title: "Confirm \(option.label)", enabled: !isWorking) {
                         confirmOption = option
@@ -174,36 +162,42 @@ struct CrewPlanDetailView: View {
 
     @ViewBuilder
     private func rsvpBlock(_ plan: Plan) -> some View {
-        let now = Date()
-        VStack(alignment: .leading, spacing: 12) {
-            CrewEyebrow(text: "RSVP")
-            if CrewLogic.planState(plan) != .confirmed {
-                CrewMutedText(text: "RSVP opens after the host confirms. Voting does not RSVP you.")
-            } else if CrewLogic.canRSVP(plan, now: now) {
-                CrewMutedText(text: "RSVP is independent of your earlier vote.")
-                CrewPrimaryButton(
-                    title: plan.myRsvp == "going" ? "Going" : "RSVP going",
-                    enabled: !isWorking
-                ) {
-                    Task { await rsvp("going") }
+        if CrewLogic.planState(plan) == .confirmed {
+            let open = CrewLogic.canRSVP(plan, now: Date())
+            VStack(alignment: .leading, spacing: 12) {
+                CrewEyebrow(text: open ? "RSVP" : "RSVP closed")
+                HStack(spacing: 10) {
+                    rsvpChoice("going", title: "Going", in: plan, open: open)
+                    rsvpChoice("declined", title: plan.myRsvp == "declined" ? "Declined" : "Decline", in: plan, open: open)
                 }
-                CrewSecondaryButton(
-                    title: plan.myRsvp == "declined" ? "Declined" : "RSVP declined",
-                    enabled: !isWorking
-                ) {
-                    Task { await rsvp("declined") }
-                }
-            } else {
-                CrewEmptyState(
-                    title: "RSVP closed",
-                    detail: plan.myRsvp == "going"
-                        ? "You were going. RSVP closed at the start time."
-                        : plan.myRsvp == "declined"
-                            ? "You declined. RSVP closed at the start time."
-                            : "RSVP closed at the start time."
-                )
             }
+            .transition(.opacity)
         }
+    }
+
+    private func rsvpChoice(_ status: String, title: String, in plan: Plan, open: Bool) -> some View {
+        let chosen = plan.myRsvp == status
+        return Button {
+            guard !chosen else { return }
+            Task { await rsvp(status) }
+        } label: {
+            HStack(spacing: 6) {
+                if chosen {
+                    Image(systemName: "checkmark").accessibilityHidden(true)
+                }
+                Text(title)
+            }
+            .buttonFace(chosen ? Theme.lime : .white)
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+                    .strokeBorder(Theme.ink.opacity(chosen ? 0 : 0.14), lineWidth: 2)
+                    .padding(.bottom, Theme.ledge)
+            )
+        }
+        .buttonStyle(SquishButtonStyle())
+        .disabled(!open || isWorking)
+        .accessibilityLabel("RSVP \(status)")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     @MainActor
@@ -260,12 +254,17 @@ struct CrewPlanDetailView: View {
         isWorking = true
         actionMessage = nil
         do {
-            self.plan = try await CrewAPI.confirm(
+            let confirmed = try await CrewAPI.confirm(
                 api: app.api,
                 planId: planId,
                 optionId: option.id,
                 expectedFreeCount: plan.freeCount
             )
+            Haptics.success()
+            confirms += 1
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.25)) {
+                self.plan = confirmed
+            }
             isWorking = false
             app.invalidate()
         } catch {

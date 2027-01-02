@@ -81,30 +81,34 @@ struct CrewJoinSheet: View {
     @State private var errorMessage: String?
     @State private var offersPro = false
     @State private var showPaywall = false
+    @State private var joined = false
+    @State private var failures = 0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     CrewTitle(text: "Join a crew", size: .title)
-                    CrewField(title: "Invite token", text: $token, prompt: "Paste token")
+                    CrewField(title: "Invite code", text: $token, prompt: "Paste code")
                     CrewSecondaryButton(title: "Paste from clipboard") {
                         if let pasted = UIPasteboard.general.string {
                             token = pasted
                         }
                     }
                     if let errorMessage {
-                        CrewBanner(text: errorMessage)
+                        CrewBanner(text: errorMessage, buzz: false)
                     }
                     if offersPro && PaywallStore.isOpen {
                         CrewSecondaryButton(title: "Get Detour Pro") { showPaywall = true }
                     }
                     CrewPrimaryButton(
-                        title: isSaving ? "Joining…" : "Redeem invite",
-                        enabled: CrewLogic.validatedInviteToken(token) != nil && !isSaving
+                        title: joined ? "Joined ✓" : isSaving ? "Joining…" : "Redeem invite",
+                        enabled: joined || (CrewLogic.validatedInviteToken(token) != nil && !isSaving)
                     ) {
+                        guard !joined else { return }
                         Task { await redeem() }
                     }
+                    .shake(trigger: failures)
                 }
                 .padding(CrewChrome.margin)
             }
@@ -112,10 +116,13 @@ struct CrewJoinSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(joined)
                 }
             }
         }
         .presentationDetents([.medium, .large])
+        .overlay { ConfettiBurst(trigger: joined ? 1 : 0) }
+        .interactiveDismissDisabled(joined)
         .fullScreenCover(isPresented: $showPaywall, onDismiss: {
             errorMessage = nil
             offersPro = false
@@ -132,13 +139,19 @@ struct CrewJoinSheet: View {
         offersPro = false
         do {
             let crew = try await CrewAPI.redeem(api: app.api, token: valid)
-            isSaving = false
+            Haptics.success()
+            AccessibilityNotification.Announcement("Joined").post()
+            joined = true
+            // A beat to see it land before the den opens. Still "saving", so it can't be sent twice.
+            try? await Task.sleep(for: .seconds(0.8))
             onJoined(crew)
         } catch {
             isSaving = false
             let failure = CrewFailure.from(error)
             errorMessage = failure == .crewLimit ? CrewFailure.joinLimitMessage : failure.message
             offersPro = failure == .crewLimit
+            Haptics.failure()
+            failures += 1
         }
     }
 }
@@ -167,7 +180,7 @@ struct CrewAddButtons: View {
                 HStack(spacing: 8) {
                     if state == .locked {
                         Image(systemName: "lock.fill")
-                            .font(.footnote.weight(.bold))
+                            .font(Theme.body(.footnote).weight(.bold))
                             .accessibilityHidden(true)
                     }
                     Text("New crew")

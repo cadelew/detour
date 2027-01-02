@@ -8,6 +8,8 @@ struct FriendProfileView: View {
     /// As the list had them, so the top is there before the rest loads.
     let person: Person
     var crews: [Crew] = []
+    /// Last week's most adventurous.
+    var champion = false
     /// Left out where there is nowhere to go from, and then there is no button.
     var onRoute: ((CrewRoute) -> Void)?
     var onInvite: () -> Void = {}
@@ -18,6 +20,7 @@ struct FriendProfileView: View {
     @State private var confirmRemove = false
     @State private var showSafety = false
     @State private var isWorking = false
+    @State private var friended = 0
 
     private var current: Person { profile?.person ?? person }
 
@@ -35,10 +38,7 @@ struct FriendProfileView: View {
                 if let profile {
                     stats(profile)
                 } else if errorMessage == nil {
-                    ProgressView()
-                        .tint(Theme.plum)
-                        .frame(minHeight: 120)
-                        .accessibilityLabel("Loading")
+                    SkeletonRows(count: 3, height: 66)
                 }
             }
             .padding(Theme.margin)
@@ -50,13 +50,15 @@ struct FriendProfileView: View {
                     onChange: {
                         onChange()
                         Task { await load() }
-                    }
+                    },
+                    onFriended: { friended += 1 }
                 )
                 .padding(.horizontal, Theme.margin)
                 .padding(.vertical, 8)
             }
         }
         .background(WallView())
+        .overlay { ConfettiBurst(trigger: friended) }
         .tint(Theme.plum)
         .task { await load() }
         .confirmationDialog("Remove @\(person.handle)?", isPresented: $confirmRemove, titleVisibility: .visible) {
@@ -104,6 +106,7 @@ struct FriendProfileView: View {
             PokeableAlien(
                 alien: current.alien?.alien ?? ClearingStage.standIn(for: person.id),
                 coat: current.alien?.coat ?? .original,
+                outfit: current.alien?.outfit ?? Outfit.none,
                 name: current.alien?.name ?? "Their alien",
                 height: 170,
                 cheering: current.friendStreak?.doneToday == true
@@ -115,6 +118,9 @@ struct FriendProfileView: View {
                 .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("friend-profile-handle")
+            if champion {
+                ChampionRibbon()
+            }
             HStack(spacing: 8) {
                 if let name = current.alien?.name, !name.isEmpty { tag(name, fill: .white) }
                 if let profile { tag(GrowthStage.at(xp: profile.xp).title, fill: Theme.sun) }
@@ -153,6 +159,7 @@ struct FriendProfileView: View {
                 .font(Theme.title(.largeTitle))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(streak.current) days")
+                .modifier(FlameMoment(friendId: person.id, streak: streak))
                 face(done: streak.theyDone, label: "@\(current.handle)") {
                     PersonPortrait(person: current, size: 56)
                 }
@@ -260,4 +267,45 @@ struct FriendStreakBadge: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(streak.current) day friend streak, \(streak.doneToday ? "done today" : "not done today")")
     }
+}
+
+/// The first time each day you see that you've both gone out, the flame hops and pops.
+struct FlameMoment: ViewModifier {
+    let friendId: String
+    let streak: FriendStreak
+
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var moments = 0
+
+    func body(content: Content) -> some View {
+        content
+            .keyframeAnimator(initialValue: 1.0, trigger: moments) { [reduceMotion] view, scale in
+                view.scaleEffect(reduceMotion ? 1 : scale)
+            } keyframes: { _ in
+                CubicKeyframe(1.5, duration: 0.18)
+                CubicKeyframe(0.9, duration: 0.14)
+                CubicKeyframe(1, duration: 0.16)
+            }
+            .overlay { ConfettiBurst(trigger: moments).frame(width: 200, height: 200) }
+            .onAppear(perform: mark)
+            .onChange(of: streak.doneToday) { _, _ in mark() }
+    }
+
+    /// Kept per account, so a second person on this phone gets their own.
+    private func mark() {
+        guard streak.doneToday, streak.current > 0 else { return }
+        let key = FriendFlames.key(userId: app.userId)
+        var seen = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+        guard seen[friendId] != streak.today else { return }
+        seen[friendId] = streak.today
+        UserDefaults.standard.set(seen, forKey: key)
+        moments += 1
+        Haptics.success()
+    }
+}
+
+/// The last day each friendship's flame was celebrated on this phone.
+enum FriendFlames {
+    static func key(userId: String) -> String { "detour.friend-flame.v1.\(userId)" }
 }

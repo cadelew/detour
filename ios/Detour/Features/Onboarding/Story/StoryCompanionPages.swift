@@ -321,7 +321,7 @@ struct StoryVisitorPass: View {
             Text("Earth visitor pass")
                 .font(Theme.body(.subheadline).weight(.bold))
                 .foregroundStyle(Theme.inkSoft)
-            AlienView(alien: companion.alien, coat: companion.coat)
+            AlienView(companion: companion)
                 .frame(height: 150)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 20)
@@ -419,7 +419,7 @@ struct StoryTinyDetour: View {
                             .foregroundStyle(Theme.plum)
                             .contentTransition(.numericText(countsDown: true))
                     } else {
-                        AlienView(alien: companion.alien, coat: companion.coat).frame(height: 120)
+                        AlienView(companion: companion).frame(height: 120)
                     }
                 }
                 .frame(width: 210, height: 210)

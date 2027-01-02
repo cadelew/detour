@@ -11,12 +11,15 @@ struct DetourPaywall: View {
         case loading
         case dashboard(Offering)
         case ownScreens
+        case bought
     }
 
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var source = Source.loading
     @State private var buying: Package?
+    /// A purchase is being checked, so RevenueCat mustn't close the sheet before the success screen.
+    @State private var confirming = false
 
     var body: some View {
         switch source {
@@ -24,6 +27,11 @@ struct DetourPaywall: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.lavender.ignoresSafeArea())
+                .overlay(alignment: .topLeading) {
+                    CircleIconButton(systemName: "xmark", label: "Close") { dismiss() }
+                        .accessibilityIdentifier("paywall-close")
+                        .padding(Theme.margin)
+                }
                 .task { await choose() }
         case .ownScreens:
             PaywallView(startsWelcomeDeal: startsWelcomeDeal)
@@ -31,11 +39,19 @@ struct DetourPaywall: View {
             RevenueCatUI.PaywallView(offering: offering, displayCloseButton: true)
                 .onPurchaseStarted { buying = $0 }
                 .onPurchaseCompleted { info in
-                    Task { await finish(info, remind: true) }
+                    confirming = true
+                    Task { await finish(info, purchased: true) }
                 }
                 .onRestoreCompleted { info in
-                    Task { await finish(info, remind: false) }
+                    Task { await finish(info, purchased: false) }
                 }
+                .onRequestedDismissal {
+                    if !confirming { dismiss() }
+                }
+        case .bought:
+            ProSuccessView { dismiss() }
+                .background(Theme.lavender.ignoresSafeArea())
+                .fontDesign(.rounded)
         }
     }
 
@@ -50,6 +66,8 @@ struct DetourPaywall: View {
             source = .ownScreens
             return
         }
+        // Closed while loading: the deal was never seen, so its clock doesn't start.
+        guard !Task.isCancelled else { return }
         var offering = offerings.current
         if let welcome = offerings.offering(identifier: PaywallCatalog.welcomeOfferingID) {
             let deal = WelcomeDeal()
@@ -63,13 +81,22 @@ struct DetourPaywall: View {
         }
     }
 
-    private func finish(_ info: CustomerInfo, remind: Bool) async {
-        guard let pro = info.entitlements[PaywallCatalog.entitlementID], pro.isActive else { return }
+    private func finish(_ info: CustomerInfo, purchased: Bool) async {
+        guard let pro = info.entitlements[PaywallCatalog.entitlementID], pro.isActive else {
+            if purchased { dismiss() }
+            return
+        }
         _ = await BillingSession.shared.refreshStatus()
-        if remind, pro.periodType == .trial, let start = pro.latestPurchaseDate, let end = pro.expirationDate, let buying {
+        let confirmed = BillingSession.shared.hasPro
+        if purchased, confirmed {
+            source = .bought
+        } else {
+            if confirmed { Haptics.success() }
+            dismiss()
+        }
+        if purchased, pro.periodType == .trial, let start = pro.latestPurchaseDate, let end = pro.expirationDate, let buying {
             let days = Int((end.timeIntervalSince(start) / 86_400).rounded())
             await TrialReminder.schedule(trialDays: days, price: buying.storeProduct.localizedPriceString)
         }
-        dismiss()
     }
 }

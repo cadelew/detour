@@ -7,6 +7,9 @@ struct StatusBanner: View {
 
     var kind: Kind
     var text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// What was last called out, so a redraw or a return to the page stays quiet.
+    @State private var announced: String?
 
     var body: some View {
         Text(text)
@@ -17,13 +20,18 @@ struct StatusBanner: View {
             .background(background)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             .accessibilityAddTraits(.isStaticText)
-            .onAppear {
-                switch kind {
-                case .info: break
-                case .warning: Haptics.warning()
-                case .failure: Haptics.failure()
-                }
-            }
+            .entrance()
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            .onChange(of: text, initial: true) { announce() }
+            .onChange(of: kind) { announce() }
+    }
+
+    private func announce() {
+        let key = "\(kind) \(text)"
+        guard kind != .info, announced != key else { return }
+        announced = key
+        if kind == .failure { Haptics.failure() } else { Haptics.warning() }
+        AccessibilityNotification.Announcement(text).post()
     }
 
     private var foreground: Color {
@@ -97,4 +105,15 @@ struct EditorialField: View {
                 .accessibilityLabel(title)
         }
     }
+}
+
+#Preview {
+    VStack(spacing: 12) {
+        StatusBanner(kind: .info, text: "Saved")
+        StatusBanner(kind: .warning, text: "You are offline")
+        StatusBanner(kind: .failure, text: "That did not work")
+        RetryPanel(title: "Could not load", message: "Check your connection.") {}
+    }
+    .padding(Theme.margin)
+    .background(Theme.sage)
 }

@@ -16,8 +16,9 @@ enum AlienCoat: String, CaseIterable, Codable, Sendable {
 }
 
 extension Alien {
-    func look(_ coat: AlienCoat) -> AlienLook {
+    func look(_ coat: AlienCoat, outfit: Outfit = Outfit.none) -> AlienLook {
         var look = look
+        look.outfit = outfit
         if let colors = coat.colors { (look.color, look.shade) = colors }
         return look
     }
@@ -28,6 +29,7 @@ struct Companion: Codable, Equatable, Sendable {
     var alien: Alien
     var coat: AlienCoat
     var name: String
+    var outfit = Outfit.none
 
     static let kinds = Alien.allCases.count * AlienCoat.allCases.count
     static let nameLimit = 14
@@ -41,7 +43,7 @@ struct Companion: Codable, Equatable, Sendable {
         suggestions.filter { $0 != current }.randomElement()!
     }
 
-    var look: AlienLook { alien.look(coat) }
+    var look: AlienLook { alien.look(coat, outfit: outfit) }
 
     var trimmedName: String {
         String(name.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
@@ -50,6 +52,21 @@ struct Companion: Codable, Equatable, Sendable {
 
     /// For sentences, including ones shown before it has a name.
     var displayName: String { trimmedName.isEmpty ? "Your alien" : trimmedName }
+}
+
+extension Companion {
+    private enum CodingKeys: String, CodingKey { case alien, coat, name, outfit }
+
+    /// Aliens saved or sent before there were clothes have no outfit.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            alien: try values.decode(Alien.self, forKey: .alien),
+            coat: try values.decode(AlienCoat.self, forKey: .coat),
+            name: try values.decode(String.self, forKey: .name),
+            outfit: (try? values.decodeIfPresent(Outfit.self, forKey: .outfit)) ?? Outfit.none
+        )
+    }
 }
 
 /// This phone's copy of your alien, with whose it is and whether their account has the latest.

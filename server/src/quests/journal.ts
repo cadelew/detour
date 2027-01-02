@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Database, SQL } from "../db.js";
 import { ApiError, resolveCatalogMode, type CatalogMode } from "../core.js";
 import { loadProfile } from "../accounts.js";
+import { badgesEarnedBy, type Badge } from "../badges.js";
 import { sumXp } from "./catalog.js";
 import { awardCoins } from "./rewards.js";
 import { asInt, asJson, asString } from "./rows.js";
@@ -83,7 +84,7 @@ export async function completeSession(
   catalogMode: CatalogMode = "legacy",
   catalogHeader: string | null = null,
   zone: string | null = null,
-): Promise<{ memory: Memory; totalXP: number; coinsAwarded: number; streak: StreakResult }> {
+): Promise<{ memory: Memory; totalXP: number; coinsAwarded: number; streak: StreakResult; newBadges: Badge[] }> {
   return db.tx(async (sql) => {
     await lockUser(sql, userId);
     const session = await loadSession(sql, sessionId);
@@ -100,6 +101,7 @@ export async function completeSession(
         totalXP: await sumXp(sql, userId),
         coinsAwarded: 0,
         streak: { current, extended: false, milestoneCoins: 0, freezeEarned: false },
+        newBadges: [],
       };
     }
 
@@ -194,6 +196,7 @@ export async function completeSession(
       totalXP: await sumXp(sql, userId),
       coinsAwarded,
       streak,
+      newBadges: await badgesEarnedBy(sql, userId, memoryId),
     };
   });
 }

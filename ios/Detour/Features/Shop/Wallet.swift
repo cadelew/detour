@@ -6,6 +6,26 @@ struct Wallet: Decodable, Equatable, Sendable {
     var xp: Int
     var ownedCoats: [String]
     var coatPrices: [String: Int]
+    /// Wearables only, not coats.
+    var ownedItems: [String] = []
+    var itemPrices: [String: Int] = [:]
+}
+
+extension Wallet {
+    private enum CodingKeys: String, CodingKey { case coins, xp, ownedCoats, coatPrices, ownedItems, itemPrices }
+
+    /// A server without clothes yet leaves the last two out.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            coins: try values.decode(Int.self, forKey: .coins),
+            xp: try values.decode(Int.self, forKey: .xp),
+            ownedCoats: try values.decode([String].self, forKey: .ownedCoats),
+            coatPrices: try values.decode([String: Int].self, forKey: .coatPrices),
+            ownedItems: try values.decodeIfPresent([String].self, forKey: .ownedItems) ?? [],
+            itemPrices: try values.decodeIfPresent([String: Int].self, forKey: .itemPrices) ?? [:]
+        )
+    }
 }
 
 enum WalletAPI {
@@ -15,6 +35,11 @@ enum WalletAPI {
 
     static func buy(_ api: APIClient, coat: AlienCoat) async throws -> Wallet {
         try await api.send("POST", "/shop/coats/\(coat.rawValue)/buy", body: EmptyBody())
+    }
+
+    /// Coats and wearables together, all or nothing. Owned ones cost nothing, so retrying is safe.
+    static func buy(_ api: APIClient, items: [String]) async throws -> Wallet {
+        try await api.send("POST", "/shop/buy", body: ["items": items])
     }
 }
 

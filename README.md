@@ -60,7 +60,13 @@ xcodegen generate
 xcodebuild -project Detour.xcodeproj -scheme Detour -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Open `Detour.xcodeproj` in Xcode and run the Detour scheme on an available iOS Simulator. Debug builds talk to `http://127.0.0.1:8787/v1`. Release builds show configuration unavailable until real auth and HTTPS exist.
+Open `Detour.xcodeproj` in Xcode and run the Detour scheme on an available iOS Simulator. Debug builds talk to `http://127.0.0.1:8787/v1`. Everything else needs three values in `ios/project.yml`, and shows "Detour can't start" without them:
+
+- `DETOUR_SUPABASE_KEY`: the project's publishable key, never the secret one.
+- `DETOUR_API_URL`: the live server over HTTPS, ending in `/v1`.
+- `DEVELOPMENT_TEAM`: the Apple Team ID, for signing.
+
+Apple sign-in also needs the Sign in with Apple capability on the `app.detour.ios` App ID, and `app.detour.ios` listed under Client IDs for the Apple provider in Supabase.
 
 Onboarding is a seven-screen story, then the same persona login and profile APIs as the server. Photos stay on device unless someone hangs one in a crew den.
 

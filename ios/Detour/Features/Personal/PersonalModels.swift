@@ -192,6 +192,7 @@ struct CompleteOutcome: Codable, Equatable, Sendable {
     var totalXP: Int
     var coinsAwarded: Int?
     var streak: StreakGain?
+    var newBadges: [Badge]?
 }
 
 struct CompleteBody: Encodable, Sendable {

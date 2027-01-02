@@ -43,6 +43,7 @@ enum JournalPhotos {
         guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory) else {
             return
         }
+        defer { JournalThumbnails.clear() }
         try FileManager.default.removeItem(at: directory)
     }
 
@@ -54,6 +55,7 @@ enum JournalPhotos {
         } catch {
             throw JournalPhotoError.writeFailed
         }
+        JournalThumbnails.clear()
         try excludeFromBackup(url)
         try excludeFromBackup(url.deletingLastPathComponent())
     }
@@ -80,6 +82,7 @@ enum JournalPhotos {
     static func remove(userId: String, memoryId: String) throws {
         let url = try fileURL(userId: userId, memoryId: memoryId, createDirectory: false)
         guard FileManager.default.fileExists(atPath: url.path) else { return }
+        defer { JournalThumbnails.clear() }
         try FileManager.default.removeItem(at: url)
     }
 
@@ -152,6 +155,59 @@ enum JournalPhotos {
             [.protectionKey: FileProtectionType.complete],
             ofItemAtPath: url.path
         )
+    }
+}
+
+/// Downsized copies of journal photos, held in memory only and decoded off the main actor.
+enum JournalThumbnails {
+    private static let cache = NSCache<NSString, UIImage>()
+    private static let lock = NSLock()
+    /// Bumped by every clear, so a decode that started before one isn't kept.
+    private static var generation = 0
+    private static var owner = ""
+
+    static func load(userId: String, memoryId: String, maxPixel: CGFloat) async -> UIImage? {
+        let key = "\(userId)/\(memoryId)/\(Int(maxPixel))" as NSString
+        let (cached, started) = lock.withLock {
+            // One account's pictures never stay around for the next.
+            if owner != userId {
+                reset()
+                owner = userId
+            }
+            return (cache.object(forKey: key), generation)
+        }
+        if let cached { return cached }
+        let image = await Task.detached(priority: .userInitiated) {
+            decode(userId: userId, memoryId: memoryId, maxPixel: maxPixel)
+        }.value
+        return lock.withLock {
+            guard started == generation else { return nil }
+            if let image { cache.setObject(image, forKey: key) }
+            return image
+        }
+    }
+
+    static func clear() {
+        lock.withLock { reset() }
+    }
+
+    private static func reset() {
+        generation += 1
+        cache.removeAllObjects()
+    }
+
+    private static func decode(userId: String, memoryId: String, maxPixel: CGFloat) -> UIImage? {
+        guard let data = JournalPhotos.loadData(userId: userId, memoryId: memoryId),
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map { UIImage(cgImage: $0) }
     }
 }
 

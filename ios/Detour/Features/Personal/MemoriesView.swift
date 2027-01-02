@@ -8,7 +8,8 @@ struct MemoriesView: View {
     @State private var memories: [Memory] = []
     @State private var recap: RecapSummary?
     @State private var loadError: String?
-    @State private var isLoading = false
+    /// False until the first answer, so "No memories yet" never flashes first.
+    @State private var loaded = false
     @State private var loadedUserId: String?
 
     var body: some View {
@@ -31,6 +32,9 @@ struct MemoriesView: View {
         .task(id: "\(app.userId)-\(app.revision)") {
             await load()
         }
+        .onChange(of: app.userId) {
+            JournalThumbnails.clear()
+        }
         .refreshable {
             await load()
         }
@@ -38,8 +42,8 @@ struct MemoriesView: View {
 
     @ViewBuilder
     private var content: some View {
-        if isLoading && memories.isEmpty && recap == nil && loadError == nil {
-            LoadingPanel(label: "Opening your journal")
+        if !loaded && memories.isEmpty && recap == nil && loadError == nil {
+            SkeletonRows(count: 2, height: 140)
         } else if let loadError, memories.isEmpty, recap == nil {
             StatusPanel(
                 title: "Memories are unavailable",
@@ -47,7 +51,7 @@ struct MemoriesView: View {
                 retry: { Task { await load() } }
             )
         } else {
-            VStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 if let loadError {
                     StatusPanel(
                         title: "Showing the last loaded journal",
@@ -124,7 +128,7 @@ struct MemoriesView: View {
                     .font(Theme.title(.title2))
                     .foregroundStyle(Theme.ink)
                 Text(label)
-                    .font(.caption)
+                    .font(Theme.body(.caption))
                     .foregroundStyle(Theme.inkSoft)
             }
             Spacer(minLength: 0)
@@ -145,24 +149,19 @@ struct MemoriesView: View {
     }
 
     private var mosaic: some View {
-        let tiles = memories.prefix(8).map { memory in
-            MosaicItem(memory: memory, image: JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id))
-        }
-        return VStack(alignment: .leading, spacing: 14) {
-            mosaicLayout(Array(tiles))
-            if memories.count > 8 {
-                ForEach(Array(memories.dropFirst(8))) { memory in
-                    NavigationLink(value: PersonalRoute.memory(memory)) {
-                        CompactMemoryRow(memory: memory, image: JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id))
-                    }
-                    .buttonStyle(SquishButtonStyle())
+        LazyVStack(alignment: .leading, spacing: 14) {
+            mosaicLayout(Array(memories.prefix(8)))
+            ForEach(Array(memories.dropFirst(8))) { memory in
+                NavigationLink(value: PersonalRoute.memory(memory)) {
+                    CompactMemoryRow(userId: app.userId, memory: memory)
                 }
+                .buttonStyle(SquishButtonStyle())
             }
         }
     }
 
     @ViewBuilder
-    private func mosaicLayout(_ tiles: [MosaicItem]) -> some View {
+    private func mosaicLayout(_ tiles: [Memory]) -> some View {
         if tiles.count == 1, let first = tiles.first {
             mosaicLink(first, height: 240)
         } else if tiles.count == 2 {
@@ -190,9 +189,9 @@ struct MemoriesView: View {
         }
     }
 
-    private func mosaicLink(_ item: MosaicItem, height: CGFloat) -> some View {
-        NavigationLink(value: PersonalRoute.memory(item.memory)) {
-            MemoryMosaicTile(memory: item.memory, image: item.image, height: height)
+    private func mosaicLink(_ memory: Memory, height: CGFloat) -> some View {
+        NavigationLink(value: PersonalRoute.memory(memory)) {
+            LazyMosaicTile(userId: app.userId, memory: memory, height: height)
         }
         .buttonStyle(SquishButtonStyle())
     }
@@ -203,10 +202,9 @@ struct MemoriesView: View {
             memories = []
             recap = nil
             loadError = nil
+            loaded = false
             loadedUserId = userId
         }
-        isLoading = true
-        defer { isLoading = false }
         do {
             async let journalTask = PersonalAPI.memories(app.api)
             async let recapTask = PersonalAPI.recap(app.api)
@@ -216,6 +214,7 @@ struct MemoriesView: View {
             memories = journal.memories
             recap = nextRecap
             loadError = nil
+            loaded = true
         } catch {
             guard userId == app.userId else { return }
             loadError = PersonalFailure.message(for: error)
@@ -223,28 +222,54 @@ struct MemoriesView: View {
     }
 }
 
-private struct MosaicItem: Identifiable {
+/// Fetches a memory's thumbnail while its view is on screen, and again on coming back.
+private struct JournalThumbnail<Content: View>: View {
+    var userId: String
+    var memoryId: String
+    var maxPixel: CGFloat
+    @ViewBuilder var content: (UIImage?) -> Content
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        content(image)
+            .animation(.easeOut(duration: 0.25), value: image != nil)
+            .task(id: "\(userId)/\(memoryId)") {
+                image = await JournalThumbnails.load(userId: userId, memoryId: memoryId, maxPixel: maxPixel)
+            }
+    }
+}
+
+private struct LazyMosaicTile: View {
+    var userId: String
     var memory: Memory
-    var image: UIImage?
-    var id: String { memory.id }
+    var height: CGFloat
+
+    var body: some View {
+        JournalThumbnail(userId: userId, memoryId: memory.id, maxPixel: 900) { image in
+            MemoryMosaicTile(memory: memory, image: image, height: height)
+        }
+    }
 }
 
 private struct CompactMemoryRow: View {
+    var userId: String
     var memory: Memory
-    var image: UIImage?
 
     var body: some View {
         HStack(spacing: 12) {
-            MemoryPicture(category: memory.category, image: image)
-                .frame(width: 64, height: 64)
+            JournalThumbnail(userId: userId, memoryId: memory.id, maxPixel: 256) { image in
+                MemoryPicture(category: memory.category, image: image)
+            }
+            .frame(width: 64, height: 64)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(memory.title)
-                    .font(.body.weight(.semibold))
+                    .font(Theme.body(.body).weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 Text("\(PersonalFormatting.category(memory.category)) · \(PersonalFormatting.day(memory.completedAt))")
-                    .font(.caption)
+                    .font(Theme.body(.caption))
                     .foregroundStyle(Theme.inkSoft)
             }
             Spacer()

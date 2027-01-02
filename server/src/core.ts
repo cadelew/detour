@@ -6,7 +6,8 @@ import type { Database } from "./db.js";
 export type CatalogMode = "portable" | "legacy";
 
 /** The alien someone shows around Earth, as their crew sees it. */
-export type Alien = { alien: string; coat: string; name: string };
+export type Outfit = { hat: string | null; glasses: string | null; neck: string | null };
+export type Alien = { alien: string; coat: string; name: string; outfit: Outfit };
 
 export type Profile = {
   handle: string;

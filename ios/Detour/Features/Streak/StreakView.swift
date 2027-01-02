@@ -6,6 +6,10 @@ struct StreakView: View {
     @State private var loadFailed = false
     @State private var buying = false
     @State private var buyError: String?
+    /// Each goes up once, to bounce the snowflake or shake the price.
+    @State private var freezesBought = 0
+    @State private var shortOfCoins = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Months back from this one, zero or less.
     @State private var monthOffset = 0
     @State private var friends: [Person] = []
@@ -18,26 +22,20 @@ struct StreakView: View {
             VStack(spacing: Theme.margin) {
                 HStack {
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: Theme.target, height: Theme.target)
-                            .background(.white, in: Circle())
-                    }
-                    .buttonStyle(SquishButtonStyle())
-                    .accessibilityLabel("Close")
+                    CircleIconButton(systemName: "xmark", label: "Close") { dismiss() }
                 }
 
                 if let streak = app.stats.streak {
                     content(streak)
                 } else if loadFailed {
-                    LimeButton(title: "Try again") { Task { await load() } }
+                    RetryPanel(title: "Couldn't load your streak", message: "Check your connection.") {
+                        Task { await load() }
+                    }
                 } else {
-                    ProgressView()
-                        .tint(Theme.plum)
-                        .frame(minHeight: 200)
-                        .accessibilityLabel("Loading")
+                    VStack(spacing: Theme.margin) {
+                        SkeletonCard(height: 220)
+                        SkeletonRows()
+                    }
                 }
             }
             .padding(Theme.margin)
@@ -71,9 +69,8 @@ struct StreakView: View {
                 .font(.system(size: flameSize))
                 .foregroundStyle(streak.doneToday ? Color.streakFlame : Theme.ink.opacity(0.3))
                 .accessibilityHidden(true)
-            Text("\(streak.current)")
+            CountingText(value: streak.current)
                 .font(.system(size: countSize, weight: .black, design: .rounded))
-                .contentTransition(.numericText())
             Text("day streak")
                 .font(Theme.title(.title2))
         }
@@ -138,7 +135,7 @@ struct StreakView: View {
         return VStack(alignment: .leading, spacing: 12) {
             if let next {
                 HStack {
-                    Text("\(streak.current) / \(next.days) days")
+                    CountingText(value: streak.current, suffix: " / \(next.days) days")
                         .foregroundStyle(Theme.ink)
                     Spacer()
                     CoinLabel(amount: next.coins, prefix: "+")
@@ -183,7 +180,7 @@ struct StreakView: View {
             Text("Longest")
                 .font(Theme.body(.subheadline).weight(.bold))
                 .foregroundStyle(Theme.inkSoft)
-            Text("\(streak.longest)")
+            CountingText(value: streak.longest)
                 .font(Theme.title(.largeTitle))
                 .foregroundStyle(Theme.ink)
         }
@@ -194,18 +191,33 @@ struct StreakView: View {
 
     private func freezeCard(_ streak: StreakStatus) -> some View {
         let full = streak.freezes >= streak.maxFreezes
-        let enabled = !full && (app.stats.wallet?.coins ?? 0) >= streak.freezePrice && !buying
+        // With no wallet yet, the server gets to decide.
+        let short = app.stats.wallet.map { $0.coins < streak.freezePrice } ?? false
+        let enabled = !full && !short && !buying
         return VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Freezes", systemImage: "snowflake")
+                Label {
+                    Text("Freezes")
+                } icon: {
+                    Image(systemName: "snowflake")
+                        .symbolEffect(.bounce, value: freezesBought)
+                }
                     .font(Theme.body(.subheadline).weight(.bold))
                     .foregroundStyle(Theme.inkSoft)
-                Text("\(streak.freezes)/\(streak.maxFreezes)")
+                CountingText(value: streak.freezes, suffix: "/\(streak.maxFreezes)")
                     .font(Theme.title(.largeTitle))
                     .foregroundStyle(Theme.ink)
             }
             .accessibilityElement(children: .combine)
-            Button { Task { await buyFreeze() } } label: {
+            Button {
+                if short {
+                    shortOfCoins += 1
+                    Haptics.warning()
+                    AccessibilityNotification.Announcement("Not enough coins").post()
+                } else {
+                    Task { await buyFreeze() }
+                }
+            } label: {
                 CoinLabel(amount: streak.freezePrice)
                     .font(Theme.title(.headline))
                     .frame(maxWidth: .infinity, minHeight: Theme.target)
@@ -213,8 +225,11 @@ struct StreakView: View {
                     .opacity(enabled ? 1 : 0.5)
             }
             .buttonStyle(SquishButtonStyle())
-            .disabled(!enabled)
+            // Short of coins still answers a tap, with a shake.
+            .disabled(full || buying)
+            .shake(trigger: shortOfCoins)
             .accessibilityLabel("Buy a freeze for \(streak.freezePrice) coins")
+            .accessibilityValue(short && !full ? "Not enough coins" : "")
             .accessibilityIdentifier("streak-buy-freeze")
         }
         .paperCard()
@@ -228,6 +243,8 @@ struct StreakView: View {
         do {
             try await app.stats.buyFreeze(api: app.api)
             Haptics.success()
+            GameSound.shared.coin()
+            if !reduceMotion { freezesBought += 1 }
         } catch {
             buyError = PersonalFailure.message(for: error)
         }
@@ -262,7 +279,8 @@ struct StreakView: View {
                 }
             }
             LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
+                // Always six rows, so the card keeps its height from month to month.
+                ForEach(Array((cells + Array(repeating: nil, count: max(0, 42 - cells.count))).enumerated()), id: \.offset) { _, day in
                     if let day {
                         dayCell(day, kind: kinds[day], isToday: day == streak.today)
                     } else {

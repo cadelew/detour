@@ -57,10 +57,11 @@ final class AppModel {
         api: APIClient = APIClient(),
         calendarAvailability: CalendarAvailability? = nil,
         defaults: UserDefaults = .standard,
-        supabase: SupabaseConfig? = .forApp()
+        supabase: SupabaseConfig? = .forApp(),
+        supabaseSession: URLSession = .shared
     ) {
         self.api = api
-        self.supabase = supabase.map { SupabaseClient(config: $0) }
+        self.supabase = supabase.map { SupabaseClient(config: $0, session: supabaseSession) }
         self.defaults = defaults
         self.calendarAvailability = calendarAvailability ?? CalendarAvailability()
         self.completionStore = OnboardingCompletionStore(defaults: defaults)
@@ -89,7 +90,11 @@ final class AppModel {
     func bootstrap() async {
         lastError = nil
         cleanupWarning = nil
-        #if DEBUG && targetEnvironment(simulator)
+        guard canSignIn else {
+            phase = .unavailable("Outside the Debug simulator, the app needs DETOUR_API_URL and DETOUR_SUPABASE_KEY in project.yml.")
+            BillingSession.shared.setUser(nil)
+            return
+        }
         phase = .launching
         await refreshHealth()
         if let supabase, !api.hasToken, let stored = RefreshTokenStore.load() {
@@ -103,9 +108,14 @@ final class AppModel {
             phase = .signedOut
             BillingSession.shared.setUser(nil)
         }
+    }
+
+    /// The demo account and plain HTTP are only for the Debug simulator.
+    private var canSignIn: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        true
         #else
-        phase = .unavailable("This build needs real sign-in and HTTPS. Local persona access is limited to the Debug simulator.")
-        BillingSession.shared.setUser(nil)
+        supabase != nil && api.isSecure
         #endif
     }
 
@@ -144,11 +154,26 @@ final class AppModel {
     func signIn(email: String, code: String) async throws {
         try await signingIn {
             guard let supabase else { return }
-            adopt(try await supabase.verify(email: email, code: code))
-            // The first call creates the Detour account.
-            let me: Me = try await api.send("POST", "/auth/session", body: ["adult": true])
-            applyMe(me)
+            try await openSession(try await supabase.verify(email: email, code: code))
         }
+    }
+
+    func signInWithApple(identityToken: String, nonce: String) async throws {
+        try await signingIn {
+            guard let supabase else { return }
+            try await openSession(try await supabase.signInWithApple(identityToken: identityToken, nonce: nonce))
+        }
+    }
+
+    private func openSession(_ tokens: SupabaseTokens) async throws {
+        adopt(tokens)
+        // The first call creates the Detour account.
+        let me: Me = try await api.send("POST", "/auth/session", body: ["adult": true])
+        applyMe(me)
+    }
+
+    func reportSignInError(_ error: Error) {
+        lastError = readable(error)
     }
 
     private func signingIn(_ work: () async throws -> Void) async throws {
@@ -288,8 +313,14 @@ final class AppModel {
     }
 
     func recolorCompanion(_ coat: AlienCoat) {
-        guard var changed = companion, changed.coat != coat else { return }
-        changed.coat = coat
+        dress(coat: coat, outfit: companion?.outfit ?? Outfit.none)
+    }
+
+    /// Changes coat and clothes together, in one upload.
+    func dress(coat: AlienCoat, outfit: Outfit) {
+        guard var changed = companion else { return }
+        (changed.coat, changed.outfit) = (coat, outfit)
+        guard changed != companion else { return }
         companion = companionStore.save(changed)
         uploadCompanion()
     }
@@ -402,6 +433,7 @@ final class AppModel {
             cleanupWarning = "Account deleted, but local photos could not be removed. \(error.localizedDescription)"
         }
         MetAliensStore(defaults: defaults, userId: deletingUserId).clear()
+        defaults.removeObject(forKey: FriendFlames.key(userId: deletingUserId))
         clearLocalSession(keepError: false)
         completionStore.clear()
         firstNameStore.clear()
@@ -482,6 +514,7 @@ final class AppModel {
         companionUpload?.cancel()
         proSync.reset()
         stats.reset()
+        JournalThumbnails.clear()
         reunited = false
         userId = ""
         profile = .defaults

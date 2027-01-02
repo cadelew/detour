@@ -3,6 +3,7 @@ import { api, errorCode, json } from "./crews/helpers.js";
 import { setup } from "./harness.js";
 
 type Alien = { alien: string; coat: string; name: string };
+const bare = { hat: null, glasses: null, neck: null };
 type Crew = { id: string; members: { id: string; handle: string; alien: Alien | null }[] };
 const pip: Alien = { alien: "noodle", coat: "grape", name: "Pip" };
 
@@ -22,13 +23,13 @@ describe("aliens", () => {
 
     const saved = await api(h.app, alex, "PUT", "/me/alien", { ...pip, name: "  Sir   Pip " });
     expect(saved.status).toBe(200);
-    expect(await json(saved)).toEqual({ ...pip, name: "Sir Pip" });
+    expect(await json(saved)).toEqual({ ...pip, name: "Sir Pip", outfit: bare });
     expect((await json<{ alien: Alien }>(await api(h.app, alex, "GET", "/me"))).alien.name).toBe("Sir Pip");
 
     const crew = await json<Crew>(await api(h.app, alex, "POST", "/crews", { name: "Walkers" }));
     const invite = await json<{ token: string }>(await api(h.app, alex, "POST", `/crews/${crew.id}/invites`, {}));
     const joined = await json<Crew>(await api(h.app, sam, "POST", "/invites/redeem", { token: invite.token }));
-    expect(joined.members.find((m) => m.id === alex.id)?.alien).toEqual({ ...pip, name: "Sir Pip" });
+    expect(joined.members.find((m) => m.id === alex.id)?.alien).toEqual({ ...pip, name: "Sir Pip", outfit: bare });
     expect(joined.members.find((m) => m.id === sam.id)?.alien).toBeNull();
   });
 
@@ -43,7 +44,7 @@ describe("aliens", () => {
     const { token, me } = await json<{ token: string; me: { id: string } }>(login);
     expect((await api(h.app, { token, id: me.id }, "PUT", "/me/alien", pip)).status).toBe(200);
     const alex = await h.login("alex");
-    expect((await json<{ alien: Alien }>(await api(h.app, alex, "GET", "/me"))).alien).toEqual(pip);
+    expect((await json<{ alien: Alien }>(await api(h.app, alex, "GET", "/me"))).alien).toEqual({ ...pip, outfit: bare });
   });
 
   it("refuses unknown looks and bad names", async () => {

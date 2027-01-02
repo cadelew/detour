@@ -7,13 +7,13 @@ struct ExploreView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(CalendarAvailability.self) private var calendar
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var session = ExploreSession()
     @State private var catalog: [Quest] = []
     @State private var loadError: String?
-    @State private var isLoading = false
-    @State private var filterError: String?
-    @State private var savingFilters = false
+    /// False until the first answer, so an empty list isn't shown before there is one.
+    @State private var loaded = false
     @State private var category: String?
     @State private var query = ""
     @State private var showWindow = false
@@ -25,14 +25,8 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 if showWindow {
-                    PersonalFilterBar(
-                        showCategory: false,
-                        category: category,
-                        onCategory: { category = $0 },
-                        saving: savingFilters,
-                        error: filterError,
-                        onChange: saveProfile
-                    )
+                    PersonalFilterBar()
+                        .transition(.opacity)
                 }
                 CalendarControlsView()
                 if Self.showsPlaces {
@@ -89,11 +83,10 @@ struct ExploreView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Button(showWindow ? "Done" : "Adjust") {
-                showWindow.toggle()
+                setWindow(!showWindow)
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.plum)
-            .frame(minHeight: Theme.target)
+            .buttonStyle(QuietButtonStyle())
+            .accessibilityLabel(showWindow ? "Hide window controls" : "Adjust time and budget")
         }
     }
 
@@ -112,7 +105,7 @@ struct ExploreView: View {
             Button("Search") {
                 Task { await runSearch() }
             }
-            .font(.subheadline.weight(.semibold))
+            .font(Theme.body(.subheadline).weight(.semibold))
             .foregroundStyle(Theme.plum)
             .frame(minWidth: Theme.target, minHeight: Theme.target)
             .accessibilityLabel("Search this place")
@@ -128,7 +121,7 @@ struct ExploreView: View {
                 Button("Use my location") {
                     Task { await useLocation() }
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.body(.subheadline).weight(.semibold))
                 .foregroundStyle(Theme.plum)
                 .frame(minHeight: Theme.target)
                 .accessibilityHint("Asks once for location permission and takes a single fix")
@@ -140,7 +133,7 @@ struct ExploreView: View {
                     query = ""
                     camera = .automatic
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.body(.subheadline).weight(.semibold))
                 .foregroundStyle(Theme.plum)
                 .frame(minHeight: Theme.target)
                 .disabled(session.origin == nil && query.isEmpty)
@@ -150,26 +143,26 @@ struct ExploreView: View {
 
             if let origin = session.origin {
                 Text(originCopy(origin))
-                    .font(.footnote)
+                    .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.plum)
             } else {
                 Text("Search anywhere or tap the map to drop a pin. GPS stays off until you choose Use my location.")
-                    .font(.footnote)
+                    .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             if session.locationStatus == .denied {
                 Text("Location is off. Manual search and dropped pins still work.")
-                    .font(.footnote)
+                    .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.ink)
             } else if session.locationStatus == .unavailable {
                 Text("A location fix is unavailable. Manual search still works.")
-                    .font(.footnote)
+                    .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.ink)
             } else if case .ready(let approximate) = session.locationStatus, approximate {
                 Text("Using an approximate location from this device.")
-                    .font(.footnote)
+                    .font(Theme.body(.footnote))
                     .foregroundStyle(Theme.ink)
             }
         }
@@ -198,8 +191,8 @@ struct ExploreView: View {
 
     @ViewBuilder
     private var content: some View {
-        if isLoading && catalog.isEmpty && loadError == nil {
-            LoadingPanel(label: "Loading quests")
+        if !loaded && catalog.isEmpty && loadError == nil {
+            SkeletonRows()
         } else if let loadError, catalog.isEmpty {
             StatusPanel(
                 title: "Quests are unavailable",
@@ -225,7 +218,7 @@ struct ExploreView: View {
                     LoadingPanel(label: "Looking up real places nearby")
                 } else if let searchMessage = session.searchMessage {
                     Text(searchMessage)
-                        .font(.footnote)
+                        .font(Theme.body(.footnote))
                         .foregroundStyle(Theme.inkSoft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -265,27 +258,38 @@ struct ExploreView: View {
         let visible = visibleQuests
         VStack(alignment: .leading, spacing: 12) {
             if visible.isEmpty {
+                // Clearing the category only helps if something is hiding behind it.
+                let hidden = category != nil && !PersonalLogic.fitting(
+                    catalog,
+                    profile: app.profile,
+                    freeNowMinutes: calendar.freeNowMinutes
+                ).isEmpty
                 StatusPanel(
-                    title: catalog.isEmpty ? "No quests in this window" : "Nothing fits this window",
-                    message: emptyMessage,
-                    retryTitle: catalog.isEmpty ? "Refresh" : "Show all categories",
+                    title: "Nothing fits this window",
+                    retryTitle: hidden ? "Show all categories" : "Adjust window",
                     retry: {
-                        if catalog.isEmpty {
-                            Task { await load() }
-                        } else {
+                        if hidden {
                             category = nil
+                        } else {
+                            setWindow(true)
                         }
                     }
                 )
             } else {
-                ForEach(visible) { quest in
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, quest in
                     NavigationLink(value: PersonalRoute.quest(quest.id)) {
                         CompactQuestRow(quest: quest)
                     }
                     .buttonStyle(SquishButtonStyle())
+                    .entrance(index)
                 }
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: visible.map(\.id))
+    }
+
+    private func setWindow(_ shown: Bool) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showWindow = shown }
     }
 
     private var visibleQuests: [Quest] {
@@ -295,13 +299,6 @@ struct ExploreView: View {
             profile: app.profile,
             freeNowMinutes: calendar.freeNowMinutes
         )
-    }
-
-    private var emptyMessage: String {
-        if catalog.isEmpty {
-            return "Refresh to load quests."
-        }
-        return "Clear the category filter or widen your time window."
     }
 
     private var loadToken: String {
@@ -327,31 +324,20 @@ struct ExploreView: View {
             catalog = []
             loadError = nil
             category = nil
+            loaded = false
             loadedUserId = userId
             session.bind(userId: userId)
         }
-        isLoading = true
-        defer { isLoading = false }
         do {
             let next = try await PersonalAPI.quests(app.api)
             guard userId == app.userId else { return }
             catalog = next.quests
             loadError = nil
+            loaded = true
             rematchVisible()
         } catch {
             guard userId == app.userId else { return }
             loadError = PersonalFailure.message(for: error)
-        }
-    }
-
-    private func saveProfile(_ profile: Profile) async {
-        savingFilters = true
-        filterError = nil
-        defer { savingFilters = false }
-        do {
-            try await app.saveProfile(profile)
-        } catch {
-            filterError = PersonalFailure.message(for: error)
         }
     }
 

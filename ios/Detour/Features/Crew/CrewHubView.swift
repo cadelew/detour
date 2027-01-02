@@ -90,14 +90,20 @@ struct CrewHubView: View {
             }
             Button("Keep invite", role: .cancel) { confirmRevokeInvite = nil }
         } message: {
-            Text("Anyone holding this token will no longer be able to join.")
+            Text("Anyone holding this code will no longer be able to join.")
         }
     }
 
     @ViewBuilder
     private var content: some View {
         if isLoading && crew == nil {
-            CrewLoadingState(label: "Loading crew")
+            VStack(alignment: .leading, spacing: 20) {
+                SkeletonCard(height: 96)
+                SkeletonCard(height: 200)
+                SkeletonRows(count: 2, height: 52)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading crew")
         } else if let errorMessage, crew == nil {
             CrewBanner(text: errorMessage) {
                 Task { await load(showSpinner: true) }
@@ -111,15 +117,17 @@ struct CrewHubView: View {
             if let actionMessage {
                 CrewBanner(text: actionMessage)
             }
-            header(crew)
-            membersSection(crew)
-            availabilitySection
+            header(crew).entrance(0)
+            membersSection(crew).entrance(1)
+            availabilitySection.entrance(2)
             if CrewLogic.canCreatePlan(crew, userId: app.userId) {
                 NavigationLink(value: CrewRoute.compose(crewId)) {
                     Text("Make a plan").buttonFace()
                 }
+                .buttonStyle(SquishButtonStyle())
+                .entrance(3)
             }
-            pollsSection(crew)
+            pollsSection(crew).entrance(4)
             plansSection(crew)
             if CrewLogic.canManageInvites(crew, userId: app.userId) {
                 invitesSection(crew)
@@ -144,7 +152,7 @@ struct CrewHubView: View {
             HStack {
                 CrewEyebrow(text: "Members")
                 Text(CrewLogic.memberCountText(crew))
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.body(.caption).weight(.semibold))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize()
             }
@@ -161,11 +169,11 @@ struct CrewHubView: View {
                             CrewAvatar(member: member, members: crew.members, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.handle)
-                                    .font(.body.weight(.semibold))
+                                    .font(Theme.body(.body).weight(.semibold))
                                     .foregroundStyle(Theme.ink)
                                 if let line = memberLine(member, in: crew) {
                                     Text(line)
-                                        .font(.caption)
+                                        .font(Theme.body(.caption))
                                         .foregroundStyle(Theme.inkSoft)
                                 }
                             }
@@ -179,7 +187,7 @@ struct CrewHubView: View {
                                     }
                                 } label: {
                                     Image(systemName: "ellipsis")
-                                        .font(.body.weight(.bold))
+                                        .font(Theme.body(.body).weight(.bold))
                                         .foregroundStyle(Theme.plum)
                                         .frame(minWidth: CrewChrome.target, minHeight: CrewChrome.target)
                                         .contentShape(Rectangle())
@@ -237,7 +245,7 @@ struct CrewHubView: View {
             ForEach(crew.invites) { invite in
                 CrewCard {
                     Text("Invite")
-                        .font(.body.weight(.semibold))
+                        .font(Theme.body(.body).weight(.semibold))
                         .foregroundStyle(Theme.ink)
                     if CrewLogic.inviteIsExpired(invite, now: Date()) {
                         CrewMutedText(text: "Expired \(CrewDate.displayDateTime(invite.expiresAt))")
@@ -257,6 +265,7 @@ struct CrewHubView: View {
             Text(grant.map(CrewLogic.hasOptedIn) == true ? "Edit your free times" : "When are you free?")
                 .buttonFace(Theme.sun)
         }
+        .buttonStyle(SquishButtonStyle())
     }
 
     @ViewBuilder
@@ -416,14 +425,14 @@ private struct CrewPlanRow: View {
         CrewCard {
             HStack {
                 Text(stateLabel)
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.body(.caption).weight(.semibold))
                     .foregroundStyle(Theme.plum)
                 Spacer()
                 if plan.goingCount > 0 {
                     CrewStatusChip(text: "\(plan.goingCount) going")
                 } else if plan.freeCount >= 2 {
                     Text("\(plan.freeCount) free")
-                        .font(.caption)
+                        .font(Theme.body(.caption))
                         .foregroundStyle(Theme.inkSoft)
                 }
             }
@@ -456,33 +465,50 @@ struct CrewInviteTokenSheet: View {
     let invite: CreatedInvite
     var onDone: () -> Void
 
+    @State private var copies = 0
     @State private var copied = false
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 20) {
-                CrewTitle(text: "Copy this invite", size: .title)
-                CrewMutedText(text: "This token is shown once. Detour stores only a digest after this. It expires \(CrewDate.displayDateTime(invite.expiresAt)).")
-                Text(invite.token)
-                    .font(.body.monospaced())
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
-                    .padding(CrewChrome.margin)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                    .accessibilityLabel("Invite token")
-                CrewPrimaryButton(title: copied ? "Copied" : "Copy token") {
-                    UIPasteboard.general.string = invite.token
-                    copied = true
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    CrewTitle(text: "Invite code", size: .title)
+                    CrewMutedText(text: "This invite code is shown once. Detour stores only a digest after this. It expires \(CrewDate.displayDateTime(invite.expiresAt)).")
+                    Text(invite.token)
+                        .font(Theme.body(.body).monospaced())
+                        .foregroundStyle(Theme.ink)
+                        .textSelection(.enabled)
+                        .padding(CrewChrome.margin)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                        .accessibilityLabel("Invite code")
+                    ShareLink(item: invite.token) {
+                        Label("Share invite code", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    Button {
+                        UIPasteboard.general.string = invite.token
+                        Haptics.success()
+                        AccessibilityNotification.Announcement("Copied").post()
+                        copied = true
+                        copies += 1
+                    } label: {
+                        Label(copied ? "Copied" : "Copy invite code", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    CrewSecondaryButton(title: "Done", action: onDone)
                 }
-                CrewSecondaryButton(title: "Done", action: onDone)
-                Spacer()
+                .padding(CrewChrome.margin)
             }
-            .padding(CrewChrome.margin)
             .crewScreen(inSheet: true)
         }
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled()
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = false }
+        }
     }
 }

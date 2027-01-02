@@ -262,7 +262,7 @@ final class OnboardingFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-explore"].waitForExistence(timeout: 6))
 
         app.buttons["tab-shop"].tap()
-        XCTAssertTrue(app.staticTexts["Outfits"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["shop-slot-coat"].waitForExistence(timeout: 6))
 
         app.buttons["tab-crew"].tap()
         XCTAssertTrue(app.buttons["crew-pad"].waitForExistence(timeout: 6))

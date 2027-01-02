@@ -4,6 +4,7 @@ struct DenView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openTab) private var openTab
 
     let crewId: String
     var onAccessRevoked: () -> Void
@@ -28,8 +29,12 @@ struct DenView: View {
             DenPalette.sky.ignoresSafeArea()
             if let den {
                 GeometryReader { proxy in
-                    DenRoomView(stage: stage, images: images, topInset: proxy.safeAreaInsets.top, paused: covered)
-                        .ignoresSafeArea()
+                    DenRoomView(
+                        stage: stage, images: images, topInset: proxy.safeAreaInsets.top,
+                        paused: covered || !onScreen, calm: reduceMotion
+                    )
+                    .ignoresSafeArea()
+                    .transition(.opacity)
                 }
                 VStack(spacing: 10) {
                     if let errorMessage { banner(errorMessage) }
@@ -81,6 +86,7 @@ struct DenView: View {
             stage.onOpen = { openLore = $0 }
             stage.sound.prepare()
         }
+        .onChange(of: reduceMotion) { _, calm in stage.calm = calm }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await load() } }
         }
@@ -117,9 +123,13 @@ struct DenView: View {
     @ViewBuilder
     private func hint(_ den: Den) -> some View {
         if den.lore.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("These walls are embarrassing").font(DenPalette.title(.title3))
-                Text("Finish a quest, add a photo, then hang it here. The first one is worth 20 energy.").font(DenPalette.body(.subheadline))
+            HStack(spacing: 12) {
+                AlienView(companion: app.companion).frame(width: 64)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("These walls are embarrassing").font(DenPalette.title(.title3))
+                    Button("Find a quest") { openTab(.explore) }
+                        .buttonStyle(CartoonButtonStyle())
+                }
             }
             .cartoonCard(.white)
         } else if members.count == 1, DenLayout(den: den, members: [app.userId], userId: app.userId, hung: store.hung).hand.isEmpty {
@@ -171,7 +181,8 @@ struct DenView: View {
     }
 
     private func show(_ latest: Den) {
-        den = latest
+        // The room fades in the first time.
+        withAnimation(den == nil ? .easeOut(duration: 0.3) : nil) { den = latest }
         let userId = app.userId
         stage.onKitchenParty = { partyStore.markSeen(latest, userId: userId) }
         stage.update(
@@ -204,6 +215,7 @@ private struct DenRoomView: View {
     let images: [String: UIImage]
     let topInset: CGFloat
     let paused: Bool
+    let calm: Bool
 
     @GestureState private var touching = false
 
@@ -214,7 +226,7 @@ private struct DenRoomView: View {
             let origin = CGPoint(x: (size.width - DenStage.size.width * scale) / 2, y: size.height - DenStage.size.height * scale)
             let barY = (topInset + 20 - origin.y) / scale
             let toStage = { (point: CGPoint) in CGPoint(x: (point.x - origin.x) / scale, y: (point.y - origin.y) / scale) }
-            TimelineView(.animation(paused: paused)) { timeline in
+            TimelineView(.animation(minimumInterval: calm ? 1.0 / 15 : 1.0 / 60, paused: paused)) { timeline in
                 Canvas { context, _ in
                     stage.barY = barY
                     stage.advance(to: timeline.date)
@@ -296,7 +308,7 @@ private struct AllLoreView: View {
                 LazyVStack(spacing: 12) {
                     ForEach(den.lore) { lore in
                         Button { onOpen(lore) } label: { LoreRow(lore: lore, photos: photos) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(SquishButtonStyle())
                     }
                 }
                 .padding(16)

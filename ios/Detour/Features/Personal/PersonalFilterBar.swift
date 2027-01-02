@@ -1,70 +1,81 @@
 import SwiftUI
 
+/// The window you last tapped, shown at once and saved one request at a time.
+@MainActor
+@Observable
+final class WindowSaver {
+    static let shared = WindowSaver()
+
+    private var pending: Profile?
+    private var error: String?
+    /// Whose `pending` and `error` these are.
+    private var owner = ""
+    private var saving = false
+
+    func shown(for app: AppModel) -> Profile {
+        owner == app.userId ? pending ?? app.profile : app.profile
+    }
+
+    func error(for app: AppModel) -> String? {
+        owner == app.userId ? error : nil
+    }
+
+    func choose(_ next: Profile, app: AppModel) {
+        guard next != shown(for: app) else { return }
+        owner = app.userId
+        pending = next
+        error = nil
+        guard !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            // Taps during a save replace `pending`, so the last one is the one that sticks.
+            while let target = pending, owner == app.userId {
+                do {
+                    try await app.saveProfile(target)
+                } catch {
+                    // Only the latest choice failing reverts the chips.
+                    guard pending == target else { continue }
+                    self.error = PersonalFailure.message(for: error)
+                }
+                if pending == target { pending = nil }
+            }
+            pending = nil
+        }
+    }
+}
+
 struct PersonalFilterBar: View {
     @Environment(AppModel.self) private var app
 
-    var showCategory: Bool
-    var category: String?
-    var onCategory: ((String?) -> Void)?
-    var saving: Bool
-    var error: String?
-    var onChange: (Profile) async -> Void
+    private var saver: WindowSaver { .shared }
 
     var body: some View {
+        let profile = saver.shown(for: app)
         VStack(alignment: .leading, spacing: 16) {
             filterGroup(title: "Time") {
                 ForEach(PersonalLogic.windows, id: \.self) { minutes in
-                    JournalChip(
-                        title: "\(minutes) min",
-                        selected: app.profile.minutes == minutes
-                    ) {
-                        Task { await update { $0.minutes = minutes } }
+                    ChipButton(title: "\(minutes) min", selected: profile.minutes == minutes) {
+                        update { $0.minutes = minutes }
                     }
-                    .disabled(saving)
                 }
             }
 
             filterGroup(title: "Budget") {
                 ForEach(PersonalLogic.budgetChoices(including: app.profile.budgetCents), id: \.self) { cents in
-                    JournalChip(
-                        title: PersonalFormatting.cost(cents),
-                        selected: app.profile.budgetCents == cents
-                    ) {
-                        Task { await update { $0.budgetCents = cents } }
-                    }
-                    .disabled(saving)
-                }
-            }
-
-            if showCategory {
-                filterGroup(title: "Category") {
-                    JournalChip(title: "All", selected: category == nil) {
-                        onCategory?(nil)
-                    }
-                    ForEach(PersonalLogic.categories, id: \.self) { value in
-                        JournalChip(
-                            title: PersonalFormatting.category(value),
-                            selected: category == value
-                        ) {
-                            onCategory?(value)
-                        }
+                    ChipButton(title: PersonalFormatting.cost(cents), selected: profile.budgetCents == cents) {
+                        update { $0.budgetCents = cents }
                     }
                 }
             }
 
-            if app.profile.stepFree {
-                Text("Showing step-free quests from your profile.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.inkSoft)
-            }
-
-            if saving {
-                Text("Saving your window…")
-                    .font(.footnote)
+            if profile.stepFree {
+                Label("Step-free", systemImage: "figure.roll")
+                    .font(Theme.body(.footnote).weight(.semibold))
                     .foregroundStyle(Theme.plum)
             }
 
-            if let error {
+            if let error = saver.error(for: app) {
                 ErrorText(message: error)
             }
         }
@@ -73,7 +84,7 @@ struct PersonalFilterBar: View {
     private func filterGroup<Content: View>(title: String, @ViewBuilder chips: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.body(.subheadline).weight(.semibold))
                 .foregroundStyle(Theme.ink)
             ChipWrap {
                 chips()
@@ -83,11 +94,10 @@ struct PersonalFilterBar: View {
         .accessibilityLabel(title)
     }
 
-    private func update(_ mutate: (inout Profile) -> Void) async {
-        var next = app.profile
+    private func update(_ mutate: (inout Profile) -> Void) {
+        var next = saver.shown(for: app)
         mutate(&next)
-        guard next != app.profile else { return }
-        await onChange(next)
+        saver.choose(next, app: app)
     }
 }
 

@@ -108,6 +108,7 @@ private struct SolidButtonStyle: ButtonStyle {
 struct PokeableAlien: View {
     var alien: Alien
     var coat = AlienCoat.original
+    var outfit = Outfit.none
     var name = "An alien"
     var height: CGFloat = 96
     /// Arms up, eyes wide.
@@ -123,7 +124,7 @@ struct PokeableAlien: View {
     @State private var sound = DenSound()
 
     var body: some View {
-        let look = alien.look(coat)
+        let look = alien.look(coat, outfit: outfit)
         let width = height * (look.width * 2 + 24) / (look.height + Self.headroom)
         Button(action: poke) {
             Canvas { context, size in
@@ -182,6 +183,6 @@ struct PokeableAlien: View {
 extension PokeableAlien {
     /// Your alien, or the usual one if nothing has arrived yet.
     init(companion: Companion?, height: CGFloat = 96, cheering: Bool = false) {
-        self.init(alien: companion?.alien ?? .sunny, coat: companion?.coat ?? .original, name: companion?.displayName ?? "An alien", height: height, cheering: cheering)
+        self.init(alien: companion?.alien ?? .sunny, coat: companion?.coat ?? .original, outfit: companion?.outfit ?? Outfit.none, name: companion?.displayName ?? "An alien", height: height, cheering: cheering)
     }
 }

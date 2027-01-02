@@ -45,7 +45,7 @@ struct CrewEyebrow: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.caption.weight(.semibold))
+            .font(Theme.body(.caption).weight(.semibold))
             .tracking(1.2)
             .foregroundStyle(Theme.inkSoft)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,7 +57,7 @@ struct CrewBodyText: View {
 
     var body: some View {
         Text(text)
-            .font(.body)
+            .font(Theme.body(.body))
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -69,7 +69,7 @@ struct CrewMutedText: View {
 
     var body: some View {
         Text(text)
-            .font(.subheadline)
+            .font(Theme.body(.subheadline))
             .foregroundStyle(Theme.inkSoft)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -113,6 +113,7 @@ struct CrewSecondaryButton: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
                         .strokeBorder(Theme.ink.opacity(0.14), lineWidth: 2)
+                        .padding(.bottom, Theme.ledge)
                 )
                 .opacity(enabled ? 1 : 0.55)
         }
@@ -123,27 +124,27 @@ struct CrewSecondaryButton: View {
 
 struct CrewBanner: View {
     let text: String
+    /// Off when the caller already plays its own vibration.
+    var buzz = true
     var retry: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: CrewChrome.rhythm) {
             Text(text)
-                .font(.subheadline)
+                .font(Theme.body(.subheadline))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let retry {
                 Button("Try again", action: retry)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.plum)
-                    .frame(minHeight: CrewChrome.target, alignment: .leading)
+                    .buttonStyle(QuietButtonStyle())
             }
         }
         .padding(CrewChrome.margin)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.sun)
         .clipShape(RoundedRectangle(cornerRadius: CrewChrome.radius, style: .continuous))
-        .onAppear { Haptics.warning() }
-        .accessibilityElement(children: .combine)
+        .onAppear { if buzz { Haptics.warning() } }
+        .accessibilityElement(children: retry == nil ? .combine : .contain)
     }
 }
 
@@ -178,7 +179,7 @@ struct CrewAvatar: View {
         let walls = [Theme.lavender, Theme.sky, Theme.sun]
         walls[index % walls.count]
             .overlay(alignment: .top) {
-                let portrait = AlienView(alien: alien, coat: theirs?.coat ?? .original)
+                let portrait = AlienView(alien: alien, coat: theirs?.coat ?? .original, outfit: theirs?.outfit ?? Outfit.none)
                 portrait
                     .overlay { if !app.strangers(in: [member]).isEmpty { Theme.plum.mask(portrait) } }
                     .frame(width: size * (alien == .noodle ? 0.58 : 0.92))
@@ -205,7 +206,7 @@ struct CrewMemberStack: View {
             }
             if visible.extra > 0 {
                 Text("+\(visible.extra)")
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.body(.caption).weight(.semibold))
                     .foregroundStyle(Theme.plum)
                     .frame(width: 44, height: 44)
                     .background(Color.white)
@@ -238,11 +239,11 @@ struct CrewPollOptionRow: View {
                 }
                 .accessibilityHidden(true)
             Text(label)
-                .font(.body)
+                .font(Theme.body(.body))
                 .foregroundStyle(Theme.ink)
             Spacer()
-            Text("\(votes) vote\(votes == 1 ? "" : "s")")
-                .font(.subheadline)
+            CountingText(value: votes, suffix: votes == 1 ? " vote" : " votes")
+                .font(Theme.body(.subheadline))
                 .foregroundStyle(Theme.inkSoft)
         }
         .frame(minHeight: CrewChrome.target)
@@ -258,7 +259,7 @@ struct CrewLoadingState: View {
         HStack(spacing: 12) {
             ProgressView()
             Text(label)
-                .font(.subheadline)
+                .font(Theme.body(.subheadline))
                 .foregroundStyle(Theme.inkSoft)
         }
         .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
@@ -272,7 +273,7 @@ struct CrewStatusChip: View {
 
     var body: some View {
         Text(text)
-            .font(.caption.weight(.semibold))
+            .font(Theme.body(.caption).weight(.semibold))
             .foregroundStyle(Theme.plum)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -300,15 +301,18 @@ struct CrewField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.body(.subheadline).weight(.semibold))
                 .foregroundStyle(Theme.ink)
             TextField(prompt, text: $text, axis: axis)
                 .textInputAutocapitalization(axis == .vertical ? .sentences : .never)
                 .autocorrectionDisabled(axis == .horizontal)
-                .padding(12)
+                .font(Theme.body(.body))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, CrewChrome.margin)
+                .padding(.vertical, 12)
                 .frame(minHeight: CrewChrome.target)
                 .background(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                 .accessibilityLabel(title)
         }
     }

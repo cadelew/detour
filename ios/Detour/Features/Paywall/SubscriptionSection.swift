@@ -62,6 +62,7 @@ struct SubscriptionSection: View {
             message = "No Pro subscription found for this Apple Account."
         } else {
             message = nil
+            Haptics.success()
         }
     }
 }

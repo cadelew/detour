@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { SupabaseAuth } from "./auth.js";
 import { ApiError, body, type Alien, type Env, type Profile } from "./core.js";
 import { isUniqueViolation, type Database, type SQL } from "./db.js";
+import { WEARABLES } from "./quests/rewards.js";
 
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const PERSONAS = ["alex", "sam", "jo"] as const;
@@ -51,17 +52,35 @@ export const ALIEN_KINDS = ["sunny", "oneEye", "noodle"] as const;
 export const ALIEN_COATS = ["original", "moss", "bubblegum", "grape", "mint"] as const;
 const ALIEN_NAME_LIMIT = 14;
 
+const slot = <T extends string>(prices: Record<T, number>) =>
+  z.enum(Object.keys(prices) as [T, ...T[]]).nullable().optional();
+
+const OutfitBody = z.strictObject({
+  hat: slot(WEARABLES.hat),
+  glasses: slot(WEARABLES.glasses),
+  neck: slot(WEARABLES.neck),
+});
+
 const AlienBody = z.strictObject({
   alien: z.enum(ALIEN_KINDS),
   coat: z.enum(ALIEN_COATS),
   name: z.string(),
+  /** Left out by older apps, which leaves the outfit as it is. */
+  outfit: OutfitBody.optional(),
 });
 
 export type AlienColumns = {
   alienKind: string | null;
   alienCoat: string | null;
   alienName: string | null;
+  outfitHat: string | null;
+  outfitGlasses: string | null;
+  outfitNeck: string | null;
 };
+
+/** What to select from `users` for `alienFromRow`. */
+export const ALIEN_COLUMNS = `alien_kind AS "alienKind", alien_coat AS "alienCoat", alien_name AS "alienName",
+  outfit_hat AS "outfitHat", outfit_glasses AS "outfitGlasses", outfit_neck AS "outfitNeck"`;
 
 type UserRow = AlienColumns & {
   id: string;
@@ -138,7 +157,7 @@ export function parseProfile(input: z.infer<typeof ProfileBody>): Profile {
   };
 }
 
-export function parseAlien(input: z.infer<typeof AlienBody>): Alien {
+export function parseAlien(input: z.infer<typeof AlienBody>): Omit<Alien, "outfit"> {
   const name = input.name.replace(/\s+/g, " ").trim();
   // Counted the way people count: one emoji is one character, however it is built.
   const length = [...new Intl.Segmenter().segment(name)].length;
@@ -150,7 +169,12 @@ export function parseAlien(input: z.infer<typeof AlienBody>): Alien {
 
 export function alienFromRow(row: AlienColumns): Alien | null {
   if (!row.alienKind || !row.alienCoat || !row.alienName) return null;
-  return { alien: row.alienKind, coat: row.alienCoat, name: row.alienName };
+  return {
+    alien: row.alienKind,
+    coat: row.alienCoat,
+    name: row.alienName,
+    outfit: { hat: row.outfitHat, glasses: row.outfitGlasses, neck: row.outfitNeck },
+  };
 }
 
 function meFromRow(row: UserRow): Me {
@@ -208,9 +232,7 @@ async function loadUser(sql: SQL, userId: string): Promise<UserRow | null> {
        budget_cents AS "budgetCents",
        radius_m AS "radiusM",
        step_free AS "stepFree",
-       alien_kind AS "alienKind",
-       alien_coat AS "alienCoat",
-       alien_name AS "alienName"
+       ${ALIEN_COLUMNS}
      FROM users
      WHERE id = $1`,
     [userId],
@@ -352,8 +374,10 @@ accountRoutes.put("/me", async (c) => {
 });
 
 accountRoutes.put("/me/alien", async (c) => {
-  const alien = parseAlien(await body(c, AlienBody));
-  await c.var.db.tx(async (sql) => {
+  const input = await body(c, AlienBody);
+  const alien = parseAlien(input);
+  const outfit = input.outfit;
+  const saved = await c.var.db.tx(async (sql) => {
     const current = await sql.query<{ coat: string | null }>(
       `SELECT alien_coat AS "coat" FROM users WHERE id = $1 FOR UPDATE`,
       [c.var.userId],
@@ -373,12 +397,30 @@ accountRoutes.put("/me/alien", async (c) => {
         throw new ApiError(403, "not_owned", "Get that outfit in the shop first");
       }
     }
+    const worn = [outfit?.hat, outfit?.glasses, outfit?.neck].filter((item) => item != null);
+    if (worn.length > 0) {
+      const owned = await sql.query(`SELECT 1 AS ok FROM owned_items WHERE user_id = $1 AND item = ANY($2::text[])`, [
+        c.var.userId,
+        worn,
+      ]);
+      if (owned.length < worn.length) {
+        throw new ApiError(403, "not_owned", "Get that outfit in the shop first");
+      }
+    }
     await sql.query(
       `UPDATE users SET alien_kind = $2, alien_coat = $3, alien_name = $4 WHERE id = $1`,
       [c.var.userId, alien.alien, alien.coat, alien.name],
     );
+    if (outfit) {
+      await sql.query(
+        `UPDATE users SET outfit_hat = $2, outfit_glasses = $3, outfit_neck = $4 WHERE id = $1`,
+        [c.var.userId, outfit.hat ?? null, outfit.glasses ?? null, outfit.neck ?? null],
+      );
+    }
+    const user = await loadUser(sql, c.var.userId);
+    return user ? alienFromRow(user) : null;
   });
-  return c.json(alien);
+  return c.json(saved);
 });
 
 accountRoutes.post("/logout", async (c) => {

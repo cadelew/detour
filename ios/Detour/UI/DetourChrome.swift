@@ -73,3 +73,14 @@ struct HostAvatarButton: View {
         .accessibilityHint("Opens account, profile, and deletion controls")
     }
 }
+
+#Preview {
+    VStack(spacing: 16) {
+        DetourWordmark()
+        LimeHighlight(text: "Detour")
+        InterestChip(title: "Food", selected: true) {}
+        HostAvatarButton(initials: "DT") {}
+    }
+    .padding(Theme.margin)
+    .background(Theme.sage)
+}

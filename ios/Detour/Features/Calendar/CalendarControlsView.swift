@@ -15,7 +15,7 @@ struct CalendarControlsView: View {
             }
             if let message = calendar.statusMessage, calendar.connectionState != .connected, calendar.connectionState != .manual {
                 Text(message)
-                    .font(.caption)
+                    .font(Theme.body(.caption))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -23,9 +23,7 @@ struct CalendarControlsView: View {
                 Button("Open iOS Settings") {
                     openSystemSettings()
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.plum)
-                .frame(minHeight: 44, alignment: .leading)
+                .buttonStyle(QuietButtonStyle())
                 .accessibilityHint("Opens system settings so you can change calendar permission")
             }
         }
@@ -62,20 +60,22 @@ struct CalendarControlsView: View {
             Button("Disconnect") {
                 calendar.disconnect()
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.plum)
-            .frame(minWidth: 44, minHeight: 44)
+            .buttonStyle(QuietButtonStyle())
             .accessibilityHint("Stops using calendar free time. iOS permission stays until you change it in Settings.")
         default:
-            Button(calendar.connectionState == .failed ? "Retry" : "Use calendar") {
+            Button {
                 startConnect()
+            } label: {
+                Text(calendar.connectionState == .failed ? "Retry" : "Use calendar")
+                    .font(Theme.body(.caption).weight(.semibold))
+                    .foregroundStyle(Theme.plum)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 44)
+                    .background(Theme.lime)
+                    .clipShape(Capsule())
+                    .contentShape(Capsule())
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.plum)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .background(Theme.lime)
-            .clipShape(Capsule())
+            .buttonStyle(SquishButtonStyle())
             .accessibilityHint("Explains calendar access, then asks iOS only if needed")
         }
     }
@@ -131,15 +131,15 @@ private struct CalendarPermissionExplanationSheet: View {
                     .foregroundStyle(Theme.plum)
                     .accessibilityAddTraits(.isHeader)
                 Text(CalendarAvailability.explanationBody)
-                    .font(.body)
+                    .font(Theme.body(.body))
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Continue", action: onContinue)
-                    .buttonFace()
-                Button("Not now", action: onCancel)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.plum)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .buttonStyle(PrimaryButtonStyle())
+                Button(action: onCancel) {
+                    Text("Not now").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(QuietButtonStyle())
                 Spacer()
             }
             .padding(16)

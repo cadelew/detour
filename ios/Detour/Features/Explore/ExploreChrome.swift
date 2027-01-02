@@ -11,10 +11,10 @@ struct ExploreCategoryChip: View {
             HStack(spacing: 6) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.caption.weight(.semibold))
+                        .font(Theme.body(.caption).weight(.semibold))
                 }
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.body(.subheadline).weight(.semibold))
             }
             .foregroundStyle(selected ? Theme.plum : Theme.ink)
             .padding(.horizontal, 12)

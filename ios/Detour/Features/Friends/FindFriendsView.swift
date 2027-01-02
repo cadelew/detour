@@ -4,6 +4,7 @@ import SwiftUI
 struct FindFriendsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let friends: FriendsResponse
     var onChange: () -> Void
@@ -17,6 +18,7 @@ struct FindFriendsView: View {
     @State private var busy: Set<String> = []
     @State private var actionError: String?
     @State private var editingUsername = false
+    @State private var friended = 0
 
     /// The name to look up. The field keeps what was typed, since rewriting it mid-word drops letters.
     private var wanted: String { FriendsSearch.cleaned(query) }
@@ -41,6 +43,7 @@ struct FindFriendsView: View {
                 .padding(CrewChrome.margin)
             }
             .scrollDismissesKeyboard(.interactively)
+            .overlay { ConfettiBurst(trigger: friended) }
             .crewScreen(inSheet: true)
             .navigationTitle("Find friends")
             .navigationBarTitleDisplayMode(.inline)
@@ -108,9 +111,7 @@ struct FindFriendsView: View {
         } else if searched != wanted {
             CrewLoadingState(label: "Searching")
         } else if results.isEmpty {
-            Text("No one found")
-                .font(Theme.title(.title3))
-                .foregroundStyle(Theme.ink)
+            noOne
         } else {
             ForEach(results) { person in
                 HStack(spacing: 8) {
@@ -121,6 +122,27 @@ struct FindFriendsView: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
             }
         }
+    }
+
+    private var noOne: some View {
+        VStack(spacing: 12) {
+            AlienView(companion: app.companion)
+                .frame(width: 120)
+            Text("No one found")
+                .font(Theme.title(.title3))
+                .foregroundStyle(Theme.ink)
+            if FriendsLogic.isGuest(app.profile.handle) {
+                // The button above already asks for one.
+                EmptyView()
+            } else {
+                ShareLink(item: "Add me on Detour: @\(app.profile.handle)") {
+                    Text("Share your username").buttonFace()
+                }
+                .buttonStyle(SquishButtonStyle())
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
     }
 
     @ViewBuilder
@@ -183,8 +205,9 @@ struct FindFriendsView: View {
             do {
                 let saved = try await FriendsLogic.apply(.add, to: person, api: app.api)
                 if let index = results.firstIndex(where: { $0.id == saved.id }) {
-                    results[index] = saved
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25)) { results[index] = saved }
                 }
+                if saved.relation == .friend { friended += 1 }
                 onChange()
             } catch {
                 actionError = FriendsLogic.message(for: error)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Your alien's room, the middle of the home screen. Furniture from the shop will go here.
+/// Your alien's room, the middle of the home screen.
 struct AlienHomeRoom: View {
     var companion: Companion?
     var stage = GrowthStage.tourist
@@ -8,6 +8,8 @@ struct AlienHomeRoom: View {
     var cheering = false
     /// The alien gives a little pop each time this changes.
     var pop = 0
+    /// A quick happy hop each time this changes, for something new to wear.
+    var outfitReaction = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -59,6 +61,12 @@ struct AlienHomeRoom: View {
                     } keyframes: { _ in
                         CubicKeyframe(1.08, duration: 0.12)
                         SpringKeyframe(1.0, duration: 0.35, spring: .bouncy)
+                    }
+                    .keyframeAnimator(initialValue: CGFloat.zero, trigger: reduceMotion ? 0 : outfitReaction) { alien, lift in
+                        alien.offset(y: lift)
+                    } keyframes: { _ in
+                        CubicKeyframe(-22, duration: 0.16)
+                        SpringKeyframe(0, duration: 0.4, spring: .bouncy)
                     }
                 if let companion {
                     Text(companion.name)
