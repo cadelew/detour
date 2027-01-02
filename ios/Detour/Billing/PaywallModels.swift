@@ -121,7 +121,6 @@ struct PaywallRow: Equatable, Identifiable, Sendable {
         PaywallRow(title: "Crews", free: .count(CrewRules.freeCrews), pro: .count(CrewRules.maxCrews)),
         PaywallRow(title: "People per crew", free: .count(CrewRules.freeCrewSize), pro: .count(CrewRules.proCrewSize)),
         PaywallRow(title: "Classic coats", free: .yes, pro: .yes),
-        PaywallRow(title: "Pro coats", free: .no, pro: .yes),
         PaywallRow(title: "Furniture", free: .no, pro: .yes),
         PaywallRow(title: "Den decorations", free: .no, pro: .yes),
         PaywallRow(title: "Monthly drop", free: .no, pro: .yes)

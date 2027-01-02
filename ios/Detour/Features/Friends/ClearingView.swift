@@ -43,6 +43,8 @@ struct ClearingView: View {
 
     @State private var page = 0
     @State private var touch: Touch?
+    /// Set once this touch has picked someone up, so it ticks only once.
+    @State private var carrying = false
     @GestureState private var touching = false
 
     private enum Touch { case alien, ground, paging }
@@ -58,7 +60,7 @@ struct ClearingView: View {
     }
 
     private var canvas: some View {
-        TimelineView(.animation(minimumInterval: calm ? 1.0 / 15 : nil, paused: paused)) { timeline in
+        TimelineView(.animation(minimumInterval: calm ? 1.0 / 15 : 1.0 / 60, paused: paused)) { timeline in
             Canvas { context, _ in
                 // Reading these redraws a paused canvas when they change.
                 _ = (revision, page)
@@ -81,6 +83,7 @@ struct ClearingView: View {
             DispatchQueue.main.async {
                 guard let lost = touch else { return }
                 touch = nil
+                carrying = false
                 if lost == .paging { turnPage(0) } else { stage.touchEnded(cancelled: true) }
             }
         }
@@ -92,10 +95,15 @@ struct ClearingView: View {
     private func moved(_ value: DragGesture.Value) {
         if touch == nil {
             touch = stage.touchBegan(at: layout.stage(value.startLocation)) ? .alien : .ground
+            if touch == .alien { Haptics.press() }
         }
         switch touch {
         case .alien:
-            if stage.touchMoved(to: layout.stage(value.location)) { onGround() }
+            if stage.touchMoved(to: layout.stage(value.location)) {
+                if !carrying { Haptics.tick() }
+                carrying = true
+                onGround()
+            }
         case .ground:
             // Sideways across the back row turns the page of ships.
             let across = value.translation.width
@@ -111,6 +119,7 @@ struct ClearingView: View {
     private func ended(_ value: DragGesture.Value) {
         let was = touch
         touch = nil
+        carrying = false
         if let boarding = stage.boardingID, stage.phase == .boarding || stage.phase == .entering {
             stage.board(boarding)
             return
@@ -131,6 +140,7 @@ struct ClearingView: View {
 
     private func turnPage(_ throwDistance: CGFloat) {
         stage.endPageDrag(throwDistance: throwDistance)
+        if stage.page != page { Haptics.tick() }
         page = stage.page
     }
 
@@ -158,10 +168,13 @@ struct ClearingView: View {
         ForEach(Array(ships.enumerated()), id: \.element.id) { index, ship in
             if index / ClearingStage.shipsPerPage == page {
                 let spot = ClearingStage.shipSpots[index % ClearingStage.shipsPerPage]
-                Button { onShip(ship.id) } label: {
+                Button {
+                    if stage.phase == .out || stage.phase == .returning { Haptics.thud() }
+                    onShip(ship.id)
+                } label: {
                     Color.clear.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SquishButtonStyle())
                 .frame(width: 112 * layout.scale, height: 150 * layout.scale)
                 .highPriorityGesture(
                     DragGesture(minimumDistance: 12, coordinateSpace: .global)
@@ -183,7 +196,7 @@ struct ClearingView: View {
         Button(action: onPad) {
             Color.clear.contentShape(Ellipse())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SquishButtonStyle())
         .frame(width: 104 * layout.scale, height: max(44, 60 * layout.scale))
         .accessibilityLabel("Add a crew")
         .accessibilityIdentifier("crew-pad")
@@ -200,6 +213,7 @@ struct ClearingView: View {
             .accessibilityValue("Page \(page + 1) of \(stage.pageCount)")
             .accessibilityAdjustableAction { direction in
                 stage.show(page: page + (direction == .increment ? 1 : -1))
+                if stage.page != page { Haptics.tick() }
                 page = stage.page
             }
             .position(layout.view(CGPoint(x: ClearingStage.size.width / 2, y: 448)))

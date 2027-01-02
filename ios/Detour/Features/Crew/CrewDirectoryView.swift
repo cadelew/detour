@@ -12,6 +12,10 @@ struct CrewDirectoryView: View {
     @State private var limits: CrewLimits?
     @State private var friends = FriendsResponse()
     @State private var friendsLoaded = false
+    /// Who was a friend at the last load, so a new one can walk in. Nil until the list first arrives.
+    @State private var knownFriends: Set<String>?
+    /// Last week's most adventurous.
+    @State private var champions: Set<String> = []
     @State private var isLoading = true
     @State private var hasLoaded = false
     @State private var errorMessage: String?
@@ -104,6 +108,10 @@ struct CrewDirectoryView: View {
             if phase == .active, onScreen { Task { await load() } }
         }
         .task(id: "\(app.userId)-\(app.revision)") { await load() }
+        .task(id: "\(app.userId)-\(app.revision)") {
+            // Only for the ribbons, so a failure just leaves them as they were.
+            if let race = try? await AdventurousAPI.load(app.api) { champions = Set(race.champions) }
+        }
         .sheet(isPresented: $showCreate) {
             CrewCreateSheet { crew in
                 showCreate = false
@@ -127,7 +135,7 @@ struct CrewDirectoryView: View {
             next?()
         }) { person in
             FriendProfileView(
-                person: person, crews: crews,
+                person: person, crews: crews, champion: champions.contains(person.id),
                 onRoute: { route in leaveProfile { path.append(route) } },
                 onInvite: { leaveProfile(then: inviteFriend) },
                 onChange: { app.invalidate() }
@@ -204,7 +212,7 @@ struct CrewDirectoryView: View {
         VStack(spacing: 0) {
             if let person = cardPerson {
                 FriendCard(
-                    person: person, crews: crews,
+                    person: person, crews: crews, champion: champions.contains(person.id),
                     onProfile: { profile = person },
                     onRoute: { route in
                         cardID = nil
@@ -365,6 +373,8 @@ struct CrewDirectoryView: View {
     private func disappear() {
         // Cards stay as they were: a paywall opened from one lives inside it.
         onScreen = false
+        // Leaving for another tab with the drawer open mustn't keep the tab bar away.
+        drawerOpen = false
         // A swipe the system took away mustn't leave the ships between pages.
         stage.endPageDrag(throwDistance: 0)
         // Pushed into a den, the crew is ready to climb out for the way back. Anywhere else, call it off.
@@ -447,6 +457,7 @@ struct CrewDirectoryView: View {
         var people = friends.people
         // Someone you just called over from your requests stays while their card is up.
         if let card = cardPerson, !people.contains(where: { $0.id == card.id }) { people.append(card) }
+        welcomeNewFriends()
         let now = Date()
         let name = app.companion?.trimmedName ?? ""
         stage.update(
@@ -462,6 +473,18 @@ struct CrewDirectoryView: View {
             }
         )
         revision += 1
+    }
+
+    /// A friendship made since the last load walks into the clearing instead of popping in.
+    private func welcomeNewFriends() {
+        guard friendsLoaded else { return }
+        let current = Set(friends.people.filter { $0.relation == .friend }.map(\.id))
+        if let knownFriends, !reduceMotion {
+            for person in friends.people where current.contains(person.id) && !knownFriends.contains(person.id) && stage.actor(person.id) == nil {
+                stage.summon(resident(person))
+            }
+        }
+        knownFriends = current
     }
 
     /// Who you share a crew with, for when the friends list can't be loaded.

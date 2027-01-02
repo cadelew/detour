@@ -171,7 +171,9 @@ final class DenStage {
 
     /// Where the energy bar sits, which depends on the phone's top inset.
     var barY: CGFloat = 130
-    var calm = false
+    var calm = false {
+        didSet { if calm { actors.forEach { $0.bouncing = false } } }
+    }
     let sound = DenSound()
     var onOpen: (Lore) -> Void = { _ in }
     var onKitchenParty: () -> Void = {}
@@ -526,7 +528,7 @@ final class DenStage {
     // MARK: Simulation
 
     func advance(to date: Date) {
-        var elapsed = min(0.05, max(0, date.timeIntervalSince(last ?? date)))
+        var elapsed = min(0.1, max(0, date.timeIntervalSince(last ?? date)))
         last = date
         while elapsed > 0.0001 {
             step(min(elapsed, 1 / 90))

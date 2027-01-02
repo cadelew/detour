@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Four short pages: the pitch, Free beside Pro, how the trial works, then the plans.
+/// Short pages: the pitch, Free beside Pro, how the trial works (if there is one), then the plans.
 struct PaywallView: View {
-    private enum Step { case pitch, compare, timeline, plans }
+    private enum Step: Hashable { case pitch, compare, timeline, plans }
 
     /// Only the offer after a detour starts the 24 hours. Opening from the Shop shows the deal if it is already running.
     var startsWelcomeDeal = false
@@ -10,8 +10,13 @@ struct PaywallView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var step = Step.pitch
+    /// Which way the pages last slid.
+    @State private var forward = true
+    /// Set once the store has confirmed a purchase.
+    @State private var bought = false
     @State private var offers: PaywallOffers?
     @State private var selectedID: String?
     @State private var dealEnd: Date?
@@ -21,44 +26,84 @@ struct PaywallView: View {
 
     private var plans: [PaywallPlan] { offers?.plans(welcomeActive: dealEnd != nil) ?? [] }
     private var selected: PaywallPlan? { plans.first { $0.id == selectedID } ?? plans.first }
-    private var trialDays: Int? { plans.compactMap(\.trialDays).first }
+    /// The plan the timeline describes: the one you picked, or before picking, the first offered with a trial.
+    private var trialPlan: PaywallPlan? {
+        let plan = selectedID == nil ? plans.first { $0.trialDays != nil } : selected
+        return plan?.trialDays == nil ? nil : plan
+    }
+    private var steps: [Step] { trialPlan == nil ? [.pitch, .compare, .plans] : [.pitch, .compare, .timeline, .plans] }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: Theme.target, height: Theme.target)
-                        .background(.white, in: Circle())
-                }
-                .buttonStyle(SquishButtonStyle())
-                .accessibilityLabel("Close")
-                .accessibilityIdentifier("paywall-close")
-                Spacer()
+        Group {
+            if bought {
+                ProSuccessView { dismiss() }
+            } else {
+                pages
             }
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, Theme.margin)
-
-            ScrollView {
-                VStack(spacing: Theme.rhythm * 2) {
-                    switch step {
-                    case .pitch: pitch
-                    case .compare: compare
-                    case .timeline: timeline
-                    case .plans: planList
-                    }
-                }
-                .padding(Theme.margin)
-                .frame(maxWidth: .infinity)
-            }
-
-            footer
         }
         .background(Theme.lavender.ignoresSafeArea())
         .fontDesign(.rounded)
         .task { await load() }
+    }
+
+    private var pages: some View {
+        VStack(spacing: 0) {
+            header
+
+            ZStack {
+                ScrollView {
+                    VStack(spacing: Theme.rhythm * 2) {
+                        switch step {
+                        case .pitch: pitch
+                        case .compare: compare
+                        case .timeline: timeline
+                        case .plans: planList
+                        }
+                    }
+                    .padding(Theme.margin)
+                    .frame(maxWidth: .infinity)
+                }
+                .id(step)
+                .transition(reduceMotion ? .opacity : .asymmetric(
+                    insertion: .move(edge: forward ? .trailing : .leading),
+                    removal: .move(edge: forward ? .leading : .trailing)
+                ))
+            }
+            .frame(maxHeight: .infinity)
+            .clipped()
+
+            footer
+        }
+        // A welcome price running out can take the trial with it.
+        .onChange(of: steps) { _, steps in
+            if !steps.contains(step) { step = .plans }
+        }
+    }
+
+    private var header: some View {
+        ZStack {
+            HStack(spacing: Theme.rhythm) {
+                CircleIconButton(systemName: "xmark", label: "Close") { dismiss() }
+                    .accessibilityIdentifier("paywall-close")
+                if step != .pitch {
+                    CircleIconButton(systemName: "chevron.left", label: "Back") { back() }
+                        .disabled(busy)
+                        .accessibilityIdentifier("paywall-back")
+                }
+                Spacer()
+            }
+            HStack(spacing: 8) {
+                ForEach(steps, id: \.self) { item in
+                    Circle()
+                        .fill(item == step ? Theme.plum : Theme.plum.opacity(0.25))
+                        .frame(width: 8, height: 8)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Page \((steps.firstIndex(of: step) ?? 0) + 1) of \(steps.count)")
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.top, Theme.margin)
     }
 
     // MARK: Pages
@@ -69,22 +114,17 @@ struct PaywallView: View {
             let others = AlienCoat.allCases.filter { $0 != mine && $0 != .original }
             HStack(alignment: .bottom, spacing: Theme.rhythm) {
                 AlienView(alien: app.companion?.alien ?? .sunny, coat: others[0]).frame(width: 60)
-                AlienView(alien: app.companion?.alien ?? .sunny, coat: mine).frame(width: 84)
+                AlienView(alien: app.companion?.alien ?? .sunny, coat: mine, outfit: app.companion?.outfit ?? Outfit.none).frame(width: 84)
                 AlienView(alien: app.companion?.alien ?? .sunny, coat: others[1]).frame(width: 60)
             }
             .accessibilityHidden(true)
 
-            heading("Dress up for your next detour")
-            Text("Detour Pro gives your alien more to wear and more to come home to.")
-                .font(Theme.body())
-                .foregroundStyle(Theme.ink)
-                .multilineTextAlignment(.center)
+            heading("More with Detour Pro")
 
             VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
                 benefit("person.3.fill", "More and bigger crews", "Up to \(CrewRules.maxCrews) crews, \(CrewRules.proCrewSize) people in each.")
-                benefit("tshirt.fill", "Pro coats", "Looks only members can wear.")
-                benefit("lamp.floor.fill", "Furniture and den pieces", "Make home, and the crew den, yours.")
-                benefit("sparkles", "A new drop every month", "Something new to collect.")
+                benefit("lamp.floor.fill", "Furniture and den pieces")
+                benefit("sparkles", "A new drop every month")
             }
             .paperCard()
         }
@@ -147,9 +187,16 @@ struct PaywallView: View {
     }
 
     private var timeline: some View {
-        let days = trialDays ?? 0
+        let days = trialPlan?.trialDays ?? 0
         return VStack(spacing: Theme.rhythm * 2) {
             heading("How your free trial works")
+            if let trialPlan {
+                Text("\(trialPlan.title) plan: \(trialPlan.billing)")
+                    .font(Theme.body(.headline).weight(.heavy))
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("paywall-trial-plan")
+            }
             VStack(alignment: .leading, spacing: Theme.rhythm * 3) {
                 benefit("lock.open.fill", "Today", "All of Pro unlocks. You pay nothing.")
                 if days > 2 {
@@ -174,13 +221,19 @@ struct PaywallView: View {
                     .multilineTextAlignment(.center)
             }
             HStack(spacing: Theme.margin) {
-                Button("Restore purchases") { Task { await restore() } }
-                    .disabled(busy)
-                Link("Terms of Use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                Button { Task { await restore() } } label: {
+                    Text("Restore purchases").font(Theme.body(.footnote).weight(.bold))
+                }
+                .buttonStyle(QuietButtonStyle())
+                .disabled(busy)
+                Link(destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!) {
+                    Text("Terms of Use")
+                        .font(Theme.body(.footnote).weight(.bold))
+                        .foregroundStyle(Theme.plum)
+                        .frame(minWidth: Theme.target, minHeight: Theme.target)
+                        .contentShape(Rectangle())
+                }
             }
-            .font(Theme.body(.footnote).weight(.bold))
-            .tint(Theme.plum)
-            .frame(minHeight: Theme.target)
         }
     }
 
@@ -188,7 +241,12 @@ struct PaywallView: View {
 
     private var footer: some View {
         VStack(spacing: Theme.rhythm) {
-            if let dealEnd { banner(until: dealEnd) }
+            if let dealEnd {
+                banner(until: dealEnd)
+            } else if offers == nil, !loadFailed, dealMayShow {
+                // Holds the banner's place, so the page doesn't shrink when plans arrive.
+                bannerFace(" ").hidden()
+            }
             if let message {
                 Text(message)
                     .font(Theme.body(.footnote).weight(.bold))
@@ -204,10 +262,10 @@ struct PaywallView: View {
                     .disabled(offers == nil || busy)
                     .accessibilityIdentifier("paywall-continue")
             }
-            Button("Maybe later") { dismiss() }
-                .font(Theme.body(.subheadline).weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .frame(minHeight: Theme.target)
+            Button { dismiss() } label: {
+                Text("Maybe later").foregroundStyle(Theme.ink)
+            }
+            .buttonStyle(QuietButtonStyle())
         }
         .padding(.horizontal, Theme.margin)
     }
@@ -219,26 +277,33 @@ struct PaywallView: View {
         return selected?.actionTitle ?? "Continue"
     }
 
+    private var dealMayShow: Bool { startsWelcomeDeal || WelcomeDeal().end(userID: app.userId) != nil }
+
     private func banner(until end: Date) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(context.date < end
-                 ? "Welcome price ends in \(WelcomeDeal.countdown(to: end, from: context.date))"
-                 : "The welcome price has ended")
-                .font(Theme.body(.subheadline).weight(.heavy))
-                .monospacedDigit()
-                .foregroundStyle(Theme.canvas)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .background(Theme.berry, in: Capsule())
+            bannerFace(context.date < end
+                       ? "Welcome price ends in \(WelcomeDeal.countdown(to: end, from: context.date))"
+                       : "The welcome price has ended")
                 .onChange(of: context.date >= end) { _, over in
                     if over { dealEnd = nil; selectedID = nil }
                 }
         }
     }
 
+    private func bannerFace(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.body(.subheadline).weight(.heavy))
+            .monospacedDigit()
+            .foregroundStyle(Theme.canvas)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background(Theme.berry, in: Capsule())
+    }
+
     private func planCard(_ plan: PaywallPlan) -> some View {
         let isSelected = selected?.id == plan.id
         return Button {
+            if !isSelected { Haptics.tick() }
             selectedID = plan.id
         } label: {
             HStack {
@@ -278,7 +343,7 @@ struct PaywallView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func benefit(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    private func benefit(_ symbol: String, _ title: String, _ detail: String? = nil) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .bold))
@@ -288,8 +353,9 @@ struct PaywallView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.body(.headline).weight(.heavy))
-                Text(detail).font(Theme.body(.subheadline))
+                if let detail { Text(detail).font(Theme.body(.subheadline)) }
             }
+            .frame(minHeight: 40)
             .foregroundStyle(Theme.ink)
         }
         .accessibilityElement(children: .combine)
@@ -316,6 +382,8 @@ struct PaywallView: View {
         message = nil
         do {
             let loaded = try await PaywallStore.offers()
+            // Closed while loading: the deal was never seen, so its clock doesn't start.
+            guard !Task.isCancelled else { return }
             guard !loaded.standard.isEmpty else { throw BillingPurchasingError.unavailable }
             if loaded.welcome != nil {
                 let deal = WelcomeDeal()
@@ -331,11 +399,25 @@ struct PaywallView: View {
 
     private func advance() {
         message = nil
-        switch step {
-        case .pitch: step = .compare
-        case .compare: step = trialDays == nil ? .plans : .timeline
-        case .timeline: step = .plans
-        case .plans: Task { await buy() }
+        guard step != .plans else {
+            Task { await buy() }
+            return
+        }
+        guard let index = steps.firstIndex(of: step), index + 1 < steps.count else { return }
+        turn(to: steps[index + 1], forward: true)
+    }
+
+    private func back() {
+        message = nil
+        guard let index = steps.firstIndex(of: step), index > 0 else { return }
+        turn(to: steps[index - 1], forward: false)
+    }
+
+    /// The direction is set a beat early, so the page leaving slides the right way too.
+    private func turn(to next: Step, forward: Bool) {
+        self.forward = forward
+        Task {
+            withAnimation(.easeInOut(duration: 0.3)) { step = next }
         }
     }
 
@@ -360,10 +442,10 @@ struct PaywallView: View {
                 message = "Your purchase is still processing. Try Restore purchases in a moment."
                 return
             }
+            bought = true
             if let days = plan.trialDays {
                 await TrialReminder.schedule(trialDays: days, price: plan.billing)
             }
-            dismiss()
         } catch BillingPurchasingError.cancelled {
             return
         } catch {
@@ -380,9 +462,42 @@ struct PaywallView: View {
         defer { busy = false }
         _ = await BillingSession.shared.restorePurchases()
         if BillingSession.shared.hasPro {
+            Haptics.success()
             dismiss()
         } else {
             message = "No Pro subscription found for this Apple Account."
+        }
+    }
+}
+
+/// Shown once the store has confirmed Pro: your alien cheers until you tap Done.
+struct ProSuccessView: View {
+    var onDone: () -> Void
+
+    @Environment(AppModel.self) private var app
+    @State private var party = 0
+
+    var body: some View {
+        VStack(spacing: Theme.rhythm * 2) {
+            Spacer()
+            PokeableAlien(companion: app.companion, height: 260, cheering: true)
+                .background { ConfettiBurst(trigger: party).frame(width: 600, height: 600) }
+            Text("You're Pro")
+                .font(Theme.title(.largeTitle))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button("Done", action: onDone)
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("paywall-done")
+        }
+        .padding(Theme.margin)
+        .frame(maxWidth: .infinity)
+        .onAppear {
+            guard party == 0 else { return }
+            party = 1
+            Haptics.success()
+            GameSound.shared.fanfare()
         }
     }
 }

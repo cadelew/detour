@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { alienFromRow, type AlienColumns } from "../accounts.js";
+import { ALIEN_COLUMNS, alienFromRow, type AlienColumns } from "../accounts.js";
 import { ApiError, type Alien } from "../core.js";
 import type { SQL } from "../db.js";
 import { isPro } from "../billing.js";
@@ -310,8 +310,7 @@ async function loadMembers(
   now: Date,
 ): Promise<{ members: Member[]; pro: boolean }> {
   const rows = await sql.query<MemberRow & { pro: boolean | null }>(
-    `SELECT u.id AS id, u.handle AS handle, u.alien_kind AS "alienKind",
-            u.alien_coat AS "alienCoat", u.alien_name AS "alienName",
+    `SELECT u.id AS id, u.handle AS handle, ${ALIEN_COLUMNS},
             p.active_until > $2 AS pro
      FROM crew_members m
      INNER JOIN users u ON u.id = m.user_id

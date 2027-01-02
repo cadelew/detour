@@ -84,16 +84,7 @@ struct QuickOnboardingView: View {
                         .font(Theme.display(.title))
                         .foregroundStyle(Theme.ink)
                     FlowInterestChips(selection: $draft.interests)
-                    HStack(spacing: Theme.rhythm) {
-                        ForEach(Profile.minuteChoices, id: \.self) { minutes in
-                            Button("\(minutes)m") { draft.minutes = minutes }
-                                .font(Theme.body(.subheadline).weight(.semibold))
-                                .foregroundStyle(draft.minutes == minutes ? Theme.plum : Theme.ink)
-                                .frame(maxWidth: .infinity, minHeight: Theme.target)
-                                .background(draft.minutes == minutes ? Theme.lime : Color.white)
-                                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                        }
-                    }
+                    MinuteChips(minutes: $draft.minutes)
                     Button("Continue", action: onContinue)
                         .buttonStyle(PrimaryButtonStyle(enabled: draft.canContinueInterests))
                         .disabled(!draft.canContinueInterests)
@@ -112,19 +103,26 @@ struct OnboardingCompletionView: View {
     @State private var localError: String?
     @State private var handleDraft = ""
 
+    private var error: String? { localError ?? app.lastError }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.rhythm * 2) {
                 DetourWordmark()
+                if !app.pendingHandleEdit {
+                    PokeableAlien(companion: app.companion, height: 240, cheering: true)
+                        .frame(maxWidth: .infinity)
+                        .entrance()
+                }
                 Text(app.pendingHandleEdit ? "Pick a handle" : "Saving your first detour")
                     .font(Theme.display())
                     .foregroundStyle(Theme.ink)
-
-                if let error = localError ?? app.lastError {
-                    StatusBanner(kind: .failure, text: error)
-                }
+                    .accessibilityAddTraits(.isHeader)
 
                 if app.pendingHandleEdit {
+                    if let error {
+                        StatusBanner(kind: .failure, text: error)
+                    }
                     Text("That handle is taken. Choose another 3–20 character handle to finish.")
                         .font(Theme.body())
                         .foregroundStyle(Theme.inkSoft)
@@ -135,17 +133,18 @@ struct OnboardingCompletionView: View {
                     .buttonStyle(PrimaryButtonStyle(enabled: !saving))
                     .disabled(saving)
                     .accessibilityIdentifier("save-profile")
-                } else {
-                    if saving {
-                        ProgressView("Saving your preferences…")
-                            .tint(Theme.plum)
-                    }
-                    Button(saving ? "Saving…" : "Try saving again") {
+                } else if let error, !saving {
+                    StatusBanner(kind: .failure, text: error)
+                    Button("Try saving again") {
                         Task { await save(handle: nil) }
                     }
-                    .buttonStyle(PrimaryButtonStyle(enabled: !saving))
-                    .disabled(saving)
+                    .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("save-profile")
+                } else {
+                    ProgressView()
+                        .tint(Theme.plum)
+                        .frame(maxWidth: .infinity, minHeight: Theme.target)
+                        .accessibilityLabel("Saving")
                 }
 
                 Button("Sign out") {
@@ -308,20 +307,7 @@ struct ProfileForm: View {
 
             VStack(alignment: .leading, spacing: Theme.rhythm) {
                 FieldLabel(text: "How much time do you have?")
-                HStack(spacing: Theme.rhythm) {
-                    ForEach(Profile.minuteChoices, id: \.self) { minutes in
-                        Button("\(minutes)m") {
-                            draft.minutes = minutes
-                        }
-                        .font(Theme.body(.subheadline).weight(.semibold))
-                        .foregroundStyle(draft.minutes == minutes ? Theme.plum : Theme.ink)
-                        .frame(maxWidth: .infinity, minHeight: Theme.target)
-                        .background(draft.minutes == minutes ? Theme.lime : Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                        .accessibilityLabel("\(minutes) minutes")
-                        .accessibilityAddTraits(draft.minutes == minutes ? .isSelected : [])
-                    }
-                }
+                MinuteChips(minutes: $draft.minutes)
             }
 
             VStack(alignment: .leading, spacing: Theme.rhythm) {
@@ -437,37 +423,24 @@ struct FlexibleChipWrap: View {
     @Binding var selection: [String]
     var maxSelection: Int
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.rhythm) {
-            ForEach(rows, id: \.self) { row in
-                HStack(spacing: Theme.rhythm) {
-                    ForEach(row, id: \.self) { option in
-                        chip(option)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-        }
-    }
+    @ScaledMetric(relativeTo: .subheadline) private var chipWidth = 104.0
 
-    private var rows: [[String]] {
-        stride(from: 0, to: options.count, by: 3).map { start in
-            Array(options[start..<min(start + 3, options.count)])
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: chipWidth), spacing: Theme.rhythm)], spacing: Theme.rhythm) {
+            ForEach(options, id: \.self) { option in
+                chip(option)
+            }
         }
     }
 
     private func chip(_ option: String) -> some View {
         let selected = selection.contains(option)
-        return Button(option.capitalized) {
+        let enabled = selected || selection.count < maxSelection
+        return ChipButton(title: option.capitalized, selected: selected) {
             toggle(option)
         }
-        .font(Theme.body(.subheadline).weight(.semibold))
-        .foregroundStyle(selected ? Theme.plum : Theme.ink)
-        .padding(.horizontal, 12)
-        .frame(minHeight: Theme.target)
-        .background(selected ? Theme.lime : Color.white)
-        .clipShape(Capsule())
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
         .accessibilityHint(selected ? "Removes this interest" : "Adds this interest")
     }
 
@@ -476,6 +449,20 @@ struct FlexibleChipWrap: View {
             selection.remove(at: index)
         } else if selection.count < maxSelection {
             selection.append(option)
+        }
+    }
+}
+
+private struct MinuteChips: View {
+    @Binding var minutes: Int
+
+    var body: some View {
+        HStack(spacing: Theme.rhythm) {
+            ForEach(Profile.minuteChoices, id: \.self) { choice in
+                ChipButton(title: "\(choice)m", selected: minutes == choice) { minutes = choice }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("\(choice) minutes")
+            }
         }
     }
 }

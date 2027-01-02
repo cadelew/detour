@@ -9,12 +9,19 @@ struct SettingsSheet: View {
     @State private var localError: String?
     @State private var editingUsername = false
     @State private var alienName = ""
+    /// The saved name from before this edit, to go back to if the new one can't be kept.
+    @State private var savedName = ""
+    @State private var nameError: String?
+    @State private var nameShakes = 0
+    @FocusState private var nameFocused: Bool
+    @State private var isChampion = false
 
     var body: some View {
         NavigationStack {
             EditorialScreen {
                 titleBar
                 headerCard
+                BadgesSection()
 
                 if let error = localError ?? app.lastError {
                     StatusBanner(kind: .failure, text: error)
@@ -38,6 +45,10 @@ struct SettingsSheet: View {
                 versionFooter
             }
             .toolbar(.hidden, for: .navigationBar)
+            .task(id: app.userId) {
+                let race = try? await AdventurousAPI.load(app.api)
+                isChampion = race?.champions.contains(app.userId) == true
+            }
             .sheet(isPresented: $editingUsername) {
                 UsernameSheet()
             }
@@ -64,58 +75,48 @@ struct SettingsSheet: View {
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.bold))
-                    .foregroundStyle(Theme.plum)
-                    .frame(width: Theme.target, height: Theme.target)
-                    .background(.white, in: Circle())
-            }
-            .buttonStyle(SquishButtonStyle())
-            .accessibilityLabel("Close")
+            CircleIconButton(systemName: "xmark", label: "Close") { dismiss() }
         }
     }
 
     private var headerCard: some View {
-        HStack(alignment: .bottom, spacing: Theme.margin) {
-            PokeableAlien(companion: app.companion, height: 96)
-            VStack(alignment: .leading, spacing: 2) {
-                if !app.savedFirstName.isEmpty {
-                    Text(app.savedFirstName)
-                        .font(Theme.title(.title2))
-                        .foregroundStyle(Theme.ink)
-                }
-                Button {
-                    editingUsername = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("@\(app.profile.handle)")
-                            .font(app.savedFirstName.isEmpty ? Theme.title(.title2) : Theme.body(.headline))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Image(systemName: "pencil")
-                            .font(.footnote.weight(.bold))
-                            .accessibilityHidden(true)
+        let xp = app.stats.wallet?.xp
+        return VStack(spacing: 12) {
+            HStack(alignment: .bottom, spacing: Theme.margin) {
+                PokeableAlien(companion: app.companion, height: 96)
+                VStack(alignment: .leading, spacing: 2) {
+                    if !app.savedFirstName.isEmpty {
+                        Text(app.savedFirstName)
+                            .font(Theme.title(.title2))
+                            .foregroundStyle(Theme.ink)
                     }
-                    .foregroundStyle(Theme.plum)
-                    .frame(minHeight: Theme.target)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(SquishButtonStyle())
-                .accessibilityHint("Changes your username")
-                .accessibilityIdentifier("settings-username")
-                if let xp = app.stats.wallet?.xp {
-                    Text(GrowthStage.at(xp: xp).title)
-                        .font(Theme.body(.subheadline).weight(.bold))
+                    Button {
+                        editingUsername = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("@\(app.profile.handle)")
+                                .font(app.savedFirstName.isEmpty ? Theme.title(.title2) : Theme.body(.headline))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Image(systemName: "pencil")
+                                .font(.footnote.weight(.bold))
+                                .accessibilityHidden(true)
+                        }
                         .foregroundStyle(Theme.plum)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Theme.lavender, in: Capsule())
+                        .frame(minHeight: Theme.target)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(SquishButtonStyle())
+                    .accessibilityHint("Changes your username")
+                    .accessibilityIdentifier("settings-username")
+                    if isChampion { ChampionRibbon() }
                 }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            // Its room is kept while XP loads.
+            StageBar(xp: xp ?? 0)
+                .opacity(xp == nil ? 0 : 1)
+                .accessibilityHidden(xp == nil)
         }
         .padding(.top, 20)
         .paperCard()
@@ -137,15 +138,61 @@ struct SettingsSheet: View {
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .frame(minHeight: Theme.target)
+                    .focused($nameFocused)
+                    .shake(trigger: nameShakes)
                     .onChange(of: alienName) { _, newValue in
                         if newValue.count > Companion.nameLimit { alienName = String(newValue.prefix(Companion.nameLimit)) }
+                        checkName()
                         app.renameCompanion(alienName)
+                    }
+                    .onChange(of: nameFocused) { _, focused in
+                        if focused {
+                            savedName = app.companion?.name ?? ""
+                        } else {
+                            settleName()
+                        }
                     }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 4)
-            .onAppear { alienName = app.companion?.name ?? "" }
+            .onAppear {
+                alienName = app.companion?.name ?? ""
+                savedName = alienName
+            }
+            // Closing the sheet may not move focus first.
+            .onDisappear { if nameFocused { settleName() } }
+
+            if let nameError {
+                Text(nameError)
+                    .font(Theme.body(.footnote).weight(.bold))
+                    .foregroundStyle(Theme.danger)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
+            }
         }
+    }
+
+    private func checkName() {
+        let error = NameFilter.isAllowed(alienName) ? nil : NameFilter.rejection
+        if let error, nameError == nil {
+            nameShakes += 1
+            Haptics.failure()
+            AccessibilityNotification.Announcement(error).post()
+        }
+        nameError = error
+    }
+
+    /// A name that can't be kept goes back to the one from before, rather than sitting in the field unsaved.
+    private func settleName() {
+        if !NameFilter.isAllowed(alienName) || alienName.trimmingCharacters(in: .whitespaces).isEmpty {
+            // Typing saves as it goes, so the earlier name goes back on the account too.
+            app.renameCompanion(savedName)
+            alienName = savedName
+        } else {
+            alienName = app.companion?.name ?? alienName
+        }
+        nameError = nil
     }
 
     private var accountSection: some View {
@@ -155,14 +202,14 @@ struct SettingsSheet: View {
             } label: {
                 ProfileRow(symbol: "slider.horizontal.3", fill: Theme.sky, title: "Quest preferences")
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
             ProfileDivider()
             Button {
                 editingUsername = true
             } label: {
                 ProfileRow(symbol: "at", fill: Theme.lavender, title: "Username", value: "@\(app.profile.handle)")
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
         }
     }
 
@@ -181,7 +228,7 @@ struct SettingsSheet: View {
             } label: {
                 ProfileRow(symbol: "location.fill", fill: Theme.peach, title: "Location privacy")
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
             ProfileDivider()
             Button {
                 app.beginReplay(.guided)
@@ -189,7 +236,7 @@ struct SettingsSheet: View {
             } label: {
                 ProfileRow(symbol: "play.fill", fill: Theme.sun, title: "Replay guided")
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
             .accessibilityIdentifier("replay-guided")
             ProfileDivider()
             Button {
@@ -198,7 +245,7 @@ struct SettingsSheet: View {
             } label: {
                 ProfileRow(symbol: "forward.fill", fill: Theme.pink, title: "Replay quick")
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
             .accessibilityIdentifier("replay-quick")
         }
     }
@@ -214,7 +261,7 @@ struct SettingsSheet: View {
             } label: {
                 ProfileRow(symbol: "rectangle.portrait.and.arrow.right", fill: Theme.plum, title: "Sign out", chevron: false)
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
             .disabled(app.isBusy)
             ProfileDivider()
             Button {
@@ -228,7 +275,7 @@ struct SettingsSheet: View {
                     chevron: false
                 )
             }
-            .buttonStyle(SquishButtonStyle())
+            .buttonStyle(ProfileRowStyle())
             .disabled(deleting || app.isBusy)
             .opacity(deleting || app.isBusy ? 0.5 : 1)
         }
@@ -308,6 +355,7 @@ struct ProfileEditorView: View {
         defer { saving = false }
         do {
             try await app.saveProfile(payload)
+            Haptics.success()
             dismiss()
         } catch {
             localError = error.localizedDescription

@@ -11,7 +11,8 @@ struct ProfileGroup<Content: View>: View {
                 ProfileSectionLabel(title: title)
             }
             VStack(spacing: 0) { content }
-                .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                .background(.white)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
         }
     }
 }
@@ -89,5 +90,14 @@ struct ProfileRow: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+/// The whole row shades while it is held down.
+struct ProfileRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Theme.ink.opacity(0.08) : .clear)
+            .onChange(of: configuration.isPressed) { _, pressed in if pressed { Haptics.press() } }
     }
 }

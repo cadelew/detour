@@ -12,17 +12,25 @@ struct SignInView: View {
     @State private var contact = ""
     @State private var code = ""
     @State private var sentTo: String?
-    @State private var notice: String?
+    /// Briefly true after "Send again" goes through.
+    @State private var resent = false
+    /// The last code checked without a tap, so the same one is never sent twice.
+    @State private var autoChecked = ""
     @FocusState private var contactFocused: Bool
+    @FocusState private var codeFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
+        ZStack {
             if let email = sentTo {
                 codeScreen(email)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             } else {
                 options
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
         }
+        .animation(.easeInOut(duration: 0.3), value: sentTo)
         .background(WallView())
         .task {
             await app.refreshHealth()
@@ -60,19 +68,18 @@ struct SignInView: View {
                     RetryPanel(title: "Can't connect", message: "Check your connection and try again.", retry: { Task { await app.refreshHealth() } })
                 }
 
-                if let notice {
-                    StatusBanner(kind: .warning, text: notice)
-                }
-
                 VStack(spacing: 12) {
-                    option("Sign in with Apple", fill: .black, text: .white, identifier: "sign-in-apple", action: provider) {
-                        Image(systemName: "apple.logo")
-                    }
-                    option("Sign in with Google", identifier: "sign-in-google", action: provider) {
-                        Text("G").fontWeight(.heavy).foregroundStyle(Color(denHex: 0x4285F4))
+                    // Only the local demo account has these; real accounts use email for now.
+                    if !real {
+                        option("Sign in with Apple", fill: .black, text: .white, identifier: "sign-in-apple", action: onSignIn) {
+                            Image(systemName: "apple.logo")
+                        }
+                        option("Sign in with Google", identifier: "sign-in-google", action: onSignIn) {
+                            Text("G").fontWeight(.heavy).foregroundStyle(Color(denHex: 0x4285F4))
+                        }
                     }
                     if askingContact {
-                        field(real ? "Email" : "Email or phone number", text: $contact, keyboard: .emailAddress, identifier: "sign-in-contact")
+                        field(real ? "Email" : "Email or phone number", text: $contact, keyboard: .emailAddress, focus: $contactFocused, identifier: "sign-in-contact")
                             .onSubmit { if hasContact { submitContact() } }
                         Button("Continue", action: submitContact)
                             .buttonStyle(PrimaryButtonStyle(enabled: hasContact))
@@ -133,20 +140,30 @@ struct SignInView: View {
                     StatusBanner(kind: .failure, text: error)
                 }
 
-                field("Code", text: $code, keyboard: .numberPad, identifier: "sign-in-code")
+                field("Code", text: $code, keyboard: .numberPad, focus: $codeFocused, identifier: "sign-in-code")
                     .multilineTextAlignment(.center)
                     .font(Theme.display(.title))
+                    .onChange(of: code) { _, typed in
+                        guard typed.count == 6, typed != autoChecked, !busy else { return }
+                        autoChecked = typed
+                        verify(email)
+                    }
 
                 Button("Continue") { verify(email) }
                     .buttonStyle(PrimaryButtonStyle(enabled: code.count >= 6 && !busy))
                     .disabled(code.count < 6 || busy)
                     .accessibilityIdentifier("sign-in-code-continue")
 
-                Button("Send again") { submitContact() }
-                    .font(Theme.body(.subheadline).weight(.semibold))
-                    .foregroundStyle(Theme.plum)
-                    .frame(minHeight: Theme.target)
-                    .disabled(busy)
+                Button(resent ? "Sent" : "Send again") {
+                    if !resent { submitContact() }
+                }
+                .buttonStyle(QuietButtonStyle())
+                .disabled(busy)
+                .task(id: resent) {
+                    guard resent else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    resent = false
+                }
 
                 if busy {
                     ProgressView().tint(Theme.plum).accessibilityLabel("Signing in")
@@ -155,12 +172,13 @@ struct SignInView: View {
             .padding(Theme.margin)
         }
         .scrollDismissesKeyboard(.interactively)
-        .onAppear { contactFocused = true }
+        .onAppear { codeFocused = true }
     }
 
     private func leaveCodeScreen() {
         sentTo = nil
         code = ""
+        resent = false
     }
 
     private var real: Bool { app.supabase != nil }
@@ -171,22 +189,19 @@ struct SignInView: View {
         real ? email.contains("@") : !email.isEmpty
     }
 
-    private func provider() {
-        if real {
-            notice = "Not available yet. Use email."
-        } else {
-            onSignIn()
-        }
-    }
-
     private func submitContact() {
         guard real else { return onSignIn() }
         let address = email
+        let resending = sentTo != nil
         Task {
             do {
                 try await app.sendSignInCode(to: address)
                 sentTo = address
-                notice = nil
+                if resending {
+                    resent = true
+                    Haptics.success()
+                    AccessibilityNotification.Announcement("Code sent").post()
+                }
             } catch {}
         }
     }
@@ -197,13 +212,13 @@ struct SignInView: View {
         Task { try? await app.signIn(email: email, code: code) }
     }
 
-    private func field(_ prompt: String, text: Binding<String>, keyboard: UIKeyboardType, identifier: String) -> some View {
+    private func field(_ prompt: String, text: Binding<String>, keyboard: UIKeyboardType, focus: FocusState<Bool>.Binding, identifier: String) -> some View {
         TextField(prompt, text: text)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .keyboardType(keyboard)
             .textContentType(keyboard == .numberPad ? .oneTimeCode : .emailAddress)
-            .focused($contactFocused)
+            .focused(focus)
             .padding(.horizontal, Theme.margin)
             .frame(minHeight: 56)
             .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))

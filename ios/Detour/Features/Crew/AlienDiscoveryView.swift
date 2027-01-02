@@ -26,9 +26,7 @@ struct AlienDiscoveryView: View {
                     onMeet(strangers.map(\.id))
                     onDone()
                 }
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.plum)
-                .frame(minWidth: Theme.target, minHeight: Theme.target)
+                .buttonStyle(QuietButtonStyle())
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .opacity(arrived && isLast ? 0 : 1)
                 .disabled(arrived && isLast)

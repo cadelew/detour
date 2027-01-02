@@ -4,6 +4,7 @@ import SwiftUI
 struct FriendsDrawer: View {
     @Environment(AppModel.self) private var app
     @Environment(\.tabBarHeight) private var tabBarHeight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let friends: FriendsResponse
     var onPick: (Person) -> Void
@@ -18,6 +19,10 @@ struct FriendsDrawer: View {
     @State private var errorMessage: String?
     @State private var removing: Person?
     @State private var safetyMember: Member?
+    /// Goes up with each new friendship, for one pop.
+    @State private var friended = 0
+
+    private var motion: Animation? { reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25) }
 
     private var shown: FriendsResponse { local ?? friends }
 
@@ -40,6 +45,7 @@ struct FriendsDrawer: View {
                 .fill(Theme.canvas)
                 .ignoresSafeArea()
         }
+        .overlay { ConfettiBurst(trigger: friended) }
         .tint(Theme.plum)
         .accessibilityAction(.escape, onClose)
         .onChange(of: friends) { _, _ in local = nil }
@@ -118,14 +124,17 @@ struct FriendsDrawer: View {
                 if searching {
                     ForEach(people.map { Entry(kind: .person, person: $0) }, content: entry)
                     if people.isEmpty {
-                        title("No matches")
+                        empty("No matches")
                     }
                 } else if shown.people.isEmpty && pending.isEmpty {
-                    empty
+                    empty("No friends yet")
                 } else {
                     if !shown.incoming.isEmpty {
                         CrewEyebrow(text: "Requests").padding(.horizontal, 6)
                         ForEach(shown.incoming.map { Entry(kind: .incoming, person: $0) }, content: entry)
+                    }
+                    if shown.people.contains(where: { $0.relation == .friend }) {
+                        AdventurousCard().padding(.vertical, 6)
                     }
                     ForEach(people.map { Entry(kind: .person, person: $0) }, content: entry)
                     if !shown.outgoing.isEmpty {
@@ -134,16 +143,21 @@ struct FriendsDrawer: View {
                     }
                 }
             }
+            .animation(motion, value: shown)
         }
         .scrollDismissesKeyboard(.interactively)
         .contentMargins(.bottom, tabBarHeight + 12, for: .scrollContent)
     }
 
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            title("No friends yet")
+    private func empty(_ text: String) -> some View {
+        VStack(spacing: 4) {
+            AlienView(companion: app.companion)
+                .frame(width: 110)
+                .padding(.top, 12)
+            title(text)
             CrewPrimaryButton(title: "Find friends", action: onFind)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func title(_ text: String) -> some View {
@@ -164,11 +178,14 @@ struct FriendsDrawer: View {
 
     @ViewBuilder
     private func entry(_ entry: Entry) -> some View {
-        switch entry.kind {
-        case .incoming: incomingRow(entry.person)
-        case .person: row(entry.person)
-        case .outgoing: outgoingRow(entry.person)
+        Group {
+            switch entry.kind {
+            case .incoming: incomingRow(entry.person)
+            case .person: row(entry.person)
+            case .outgoing: outgoingRow(entry.person)
+            }
         }
+        .transition(.opacity)
     }
 
     private func row(_ person: Person) -> some View {
@@ -255,7 +272,8 @@ struct FriendsDrawer: View {
             defer { busy.remove(person.id) }
             do {
                 let saved = try await FriendsLogic.apply(change, to: person, api: app.api)
-                local = FriendsLogic.merging(saved, into: shown)
+                withAnimation(motion) { local = FriendsLogic.merging(saved, into: shown) }
+                if saved.relation == .friend, change == .add { friended += 1 }
                 onChange()
             } catch {
                 errorMessage = FriendsLogic.message(for: error)
@@ -289,6 +307,7 @@ struct FriendLabel: View {
             Spacer(minLength: 0)
             if showsStreak, let streak = person.friendStreak, streak.current > 0 {
                 FriendStreakBadge(streak: streak)
+                    .modifier(FlameMoment(friendId: person.id, streak: streak))
             }
         }
         .padding(.horizontal, 6)
@@ -310,7 +329,7 @@ struct PersonPortrait: View {
         let walls = [Theme.lavender, Theme.sky, Theme.sun]
         return walls[seed % walls.count]
             .overlay(alignment: .top) {
-                AlienView(alien: alien, coat: person.alien?.coat ?? .original)
+                AlienView(alien: alien, coat: person.alien?.coat ?? .original, outfit: person.alien?.outfit ?? Outfit.none)
                     .frame(width: size * (alien == .noodle ? 0.58 : 0.92))
                     .fixedSize(horizontal: false, vertical: true)
                     .offset(y: size * 0.1)

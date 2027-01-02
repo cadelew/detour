@@ -42,7 +42,7 @@ struct JournalMasthead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(kicker.uppercased())
-                .font(.caption.weight(.semibold))
+                .font(Theme.body(.caption).weight(.semibold))
                 .tracking(1.4)
                 .foregroundStyle(Theme.plum)
             Text(title)
@@ -51,7 +51,7 @@ struct JournalMasthead: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.body)
+                    .font(Theme.body(.body))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -66,7 +66,7 @@ struct LimeCircleCTA: View {
 
     var body: some View {
         Image(systemName: "arrow.right")
-            .font(.headline.weight(.bold))
+            .font(Theme.body(.headline).weight(.bold))
             .foregroundStyle(Theme.plum)
             .frame(width: Theme.target, height: Theme.target)
             .background(Theme.lime)
@@ -98,7 +98,7 @@ struct QuestHero: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Text(heroMeta)
-                        .font(.subheadline.weight(.semibold))
+                        .font(Theme.body(.subheadline).weight(.semibold))
                         .foregroundStyle(Theme.inkSoft)
                 }
                 Spacer(minLength: 8)
@@ -107,9 +107,7 @@ struct QuestHero: View {
             .padding(.horizontal, 6)
             .padding(.bottom, 4)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity)
-        .background(.white, in: RoundedRectangle(cornerRadius: Theme.photoRadius, style: .continuous))
+        .paperCard(padding: 10)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(quest.title), \(heroMeta)")
         .accessibilityHint(opens ? "Opens quest details" : "")
@@ -127,6 +125,9 @@ struct QuestHero: View {
 struct CompactQuestRow: View {
     var quest: Quest
 
+    /// The narrowest the title may be before the rewards move under it.
+    @ScaledMetric private var titleWidth: CGFloat = 140
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             CategoryArt(category: quest.category)
@@ -134,29 +135,21 @@ struct CompactQuestRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(quest.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(PersonalFormatting.questMeta(quest).joined(separator: "  ·  "))
-                    .font(.caption)
-                    .foregroundStyle(Theme.inkSoft)
-            }
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(PersonalFormatting.plusXP(quest.xp))
-                    .foregroundStyle(Theme.plum)
-                if let coins = quest.coins {
-                    CoinLabel(amount: coins, prefix: "+")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    titles.frame(idealWidth: titleWidth, maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .trailing, spacing: 4) { rewards }
+                        .fixedSize()
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                    titles
+                    HStack(spacing: 10) { rewards }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.subheadline.weight(.semibold))
 
             Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+                .font(Theme.body(.footnote).weight(.semibold))
                 .foregroundStyle(Theme.ink.opacity(0.35))
                 .accessibilityHidden(true)
         }
@@ -164,6 +157,31 @@ struct CompactQuestRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(quest.title), \(PersonalFormatting.xp(quest.xp))\(quest.coins.map { ", \($0) coins" } ?? "")")
         .accessibilityHint("Opens quest details")
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(quest.title)
+                .font(Theme.body().weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(PersonalFormatting.questMeta(quest).joined(separator: "  ·  "))
+                .font(Theme.body(.caption))
+                .foregroundStyle(Theme.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var rewards: some View {
+        Group {
+            Text(PersonalFormatting.plusXP(quest.xp))
+                .foregroundStyle(Theme.plum)
+            if let coins = quest.coins {
+                CoinLabel(amount: coins, prefix: "+")
+            }
+        }
+        .font(Theme.body(.subheadline).weight(.semibold))
     }
 }
 
@@ -174,7 +192,8 @@ struct LimeButton: View {
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        // Busy stays lit and spinning; it just ignores taps.
+        Button { if !busy { action() } } label: {
             HStack(spacing: 8) {
                 if busy {
                     ProgressView()
@@ -185,8 +204,10 @@ struct LimeButton: View {
             .buttonFace(enabled ? Theme.lime : .white.opacity(0.5), text: enabled ? Theme.ink : Theme.inkSoft)
         }
         .buttonStyle(SquishButtonStyle())
-        .disabled(!enabled || busy)
+        .disabled(!enabled)
+        .allowsHitTesting(!busy)
         .accessibilityLabel(title)
+        .accessibilityValue(busy ? "In progress" : "")
     }
 }
 
@@ -200,30 +221,9 @@ struct QuietButton: View {
     }
 }
 
-struct JournalChip: View {
-    var title: String
-    var selected: Bool
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? Theme.plum : Theme.ink)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .background(selected ? Theme.lime : .white)
-                .clipShape(Capsule())
-        }
-        .buttonStyle(SquishButtonStyle())
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .accessibilityLabel(title)
-    }
-}
-
 struct StatusPanel: View {
     var title: String
-    var message: String
+    var message: String? = nil
     var retryTitle: String? = "Try again"
     var retry: (() -> Void)?
 
@@ -232,10 +232,12 @@ struct StatusPanel: View {
             Text(title)
                 .font(Theme.title(.title2))
                 .foregroundStyle(Theme.ink)
-            Text(message)
-                .font(.body)
-                .foregroundStyle(Theme.inkSoft)
-                .fixedSize(horizontal: false, vertical: true)
+            if let message {
+                Text(message)
+                    .font(Theme.body())
+                    .foregroundStyle(Theme.inkSoft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let retry, let retryTitle {
                 LimeButton(title: retryTitle, action: retry)
             }
@@ -252,7 +254,7 @@ struct LoadingPanel: View {
             ProgressView()
                 .tint(Theme.plum)
             Text(label)
-                .font(.body)
+                .font(Theme.body(.body))
                 .foregroundStyle(Theme.inkSoft)
         }
         .frame(maxWidth: .infinity, minHeight: 160)
@@ -266,7 +268,7 @@ struct MetaRow: View {
 
     var body: some View {
         Text(items.filter { !$0.isEmpty }.joined(separator: "  ·  "))
-            .font(.subheadline)
+            .font(Theme.body(.subheadline))
             .foregroundStyle(Theme.inkSoft)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -286,7 +288,7 @@ struct ErrorText: View {
 
     var body: some View {
         Text(message)
-            .font(.subheadline)
+            .font(Theme.body(.subheadline))
             .foregroundStyle(Theme.ink)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)

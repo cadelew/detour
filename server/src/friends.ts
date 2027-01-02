@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { alienFromRow, type AlienColumns } from "./accounts.js";
+import { ALIEN_COLUMNS, alienFromRow, type AlienColumns } from "./accounts.js";
 import { ApiError, body, type Alien, type Env } from "./core.js";
 import { hitRateLimit, lockUsers, shareCrew } from "./crews/store.js";
 import { ID_RE } from "./crews/time.js";
@@ -36,7 +36,7 @@ const SEARCHABLE = `u.handle IS NOT NULL AND u.handle NOT LIKE 'guest\\_%'
   AND u.budget_cents IS NOT NULL AND u.radius_m IS NOT NULL AND u.step_free IS NOT NULL`;
 
 /** True for user `u` when there is no block either way with $1. */
-const UNBLOCKED = `NOT EXISTS (
+export const UNBLOCKED = `NOT EXISTS (
   SELECT 1 FROM blocks b
   WHERE (b.blocker_id = $1 AND b.target_id = u.id) OR (b.blocker_id = u.id AND b.target_id = $1)
 )`;
@@ -97,8 +97,7 @@ async function loadPeople(
 ): Promise<Map<string, Person>> {
   if (ids.length === 0) return new Map();
   const users = await sql.query<AlienColumns & { id: string; handle: string | null }>(
-    `SELECT u.id AS id, u.handle AS handle, u.alien_kind AS "alienKind",
-            u.alien_coat AS "alienCoat", u.alien_name AS "alienName"
+    `SELECT u.id AS id, u.handle AS handle, ${ALIEN_COLUMNS}
      FROM users u
      WHERE u.id = ANY($2::uuid[]) AND ${UNBLOCKED}`,
     [viewer.id, ids],

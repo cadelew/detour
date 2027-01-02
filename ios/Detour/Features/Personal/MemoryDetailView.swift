@@ -8,35 +8,36 @@ struct MemoryDetailView: View {
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var preview: UIImage?
+    /// Known at once, so the buttons don't change while the picture decodes.
+    @State private var hasPhoto = false
     @State private var photoError: String?
     @State private var savingPhoto = false
     @State private var pendingData: Data?
-    @State private var boundUserId: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                DetourWordmark()
-
-                JournalMasthead(
-                    kicker: PersonalFormatting.category(memory.category),
-                    title: memory.title,
-                    subtitle: "\(memory.place) · \(PersonalFormatting.day(memory.completedAt))"
-                )
+                Text(memory.title)
+                    .font(Theme.title(.largeTitle))
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
 
                 HungPicture(category: memory.category, image: preview, height: 260, tilt: -1.2) { EmptyView() }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(preview == nil ? "Category drawing for \(memory.title)" : "Private photo for \(memory.title)")
+                .accessibilityLabel(hasPhoto ? "Private photo for \(memory.title)" : "Category drawing for \(memory.title)")
+                .animation(.easeOut(duration: 0.25), value: preview != nil)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    fact("Completed", PersonalFormatting.clock(memory.completedAt))
+                    fact("Place", memory.place)
+                    Hairline()
+                    fact("Completed", "\(PersonalFormatting.day(memory.completedAt)) · \(PersonalFormatting.clock(memory.completedAt))")
                     Hairline()
                     fact("XP", memory.xpAwarded > 0 ? PersonalFormatting.xp(memory.xpAwarded) : "No new XP")
                     Hairline()
                     fact("Method", memory.method == "self" ? "Self-confirm" : memory.method)
                 }
-                .padding(16)
-                .background(.white, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                .paperCard()
 
                 HangInDenSection(memory: memory, photo: preview)
 
@@ -47,14 +48,15 @@ struct MemoryDetailView: View {
         .journalScreen()
         .navigationTitle("Memory")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            reloadPhoto()
+        .task(id: app.userId) {
+            await reloadPhoto()
         }
         .onChange(of: app.userId) { _, _ in
+            JournalThumbnails.clear()
             preview = nil
+            hasPhoto = false
             pendingData = nil
             photoError = nil
-            reloadPhoto()
         }
         .onChange(of: pickerItem) { _, item in
             Task { await importPhoto(item) }
@@ -64,36 +66,44 @@ struct MemoryDetailView: View {
     @ViewBuilder
     private var photoSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Private photo")
-                .font(Theme.title(.title3))
-                .foregroundStyle(Theme.ink)
-            Text("Stored only for this account on this device unless you hang it in a den. Replacing or removing it here does not change a photo already in a den.")
-                .font(.footnote)
-                .foregroundStyle(Theme.inkSoft)
-
-            if preview == nil {
-                Text("No photo attached. The image above is category art, not a saved memory photo.")
-                    .font(.body)
-                    .foregroundStyle(Theme.inkSoft)
-            }
-
-            PhotosPicker(selection: $pickerItem, matching: .images) {
-                Text(preview == nil ? "Add a private photo" : "Replace photo")
-                    .buttonFace()
-            }
-            .disabled(savingPhoto)
-
-            if preview != nil {
-                QuietButton(title: "Remove photo") {
-                    removePhoto()
+            HStack {
+                Text("Private photo")
+                    .font(Theme.title(.title3))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if hasPhoto {
+                    Menu {
+                        Button("Remove photo", systemImage: "trash", role: .destructive) {
+                            removePhoto()
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Theme.ink)
+                            .frame(width: Theme.target, height: Theme.target)
+                            .background(.white, in: Circle())
+                    }
+                    .disabled(savingPhoto)
+                    .accessibilityLabel("Photo options")
                 }
             }
+            Text("Stored only for this account on this device unless you hang it in a den. Replacing or removing it here does not change a photo already in a den.")
+                .font(Theme.body(.footnote))
+                .foregroundStyle(Theme.inkSoft)
 
-            if savingPhoto {
-                Text("Saving photo on this device…")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.plum)
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                HStack(spacing: 8) {
+                    if savingPhoto {
+                        ProgressView()
+                            .tint(Theme.ink)
+                            .accessibilityLabel("Saving photo on this device")
+                    }
+                    Text(hasPhoto ? "Replace photo" : "Add a private photo")
+                }
+                .buttonFace()
             }
+            .allowsHitTesting(!savingPhoto)
 
             if let photoError {
                 ErrorText(message: photoError)
@@ -109,19 +119,22 @@ struct MemoryDetailView: View {
     private func fact(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label)
-                .font(.subheadline)
+                .font(Theme.body(.subheadline))
                 .foregroundStyle(Theme.inkSoft)
             Spacer()
             Text(value)
-                .font(.body.weight(.semibold))
+                .font(Theme.body(.body).weight(.semibold))
                 .foregroundStyle(Theme.ink)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func reloadPhoto() {
-        boundUserId = app.userId
-        preview = JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id)
+    private func reloadPhoto() async {
+        let userId = app.userId
+        hasPhoto = JournalPhotos.hasPhoto(userId: userId, memoryId: memory.id)
+        let image = await JournalThumbnails.load(userId: userId, memoryId: memory.id, maxPixel: JournalPhotos.maxLongEdge)
+        guard userId == app.userId else { return }
+        preview = image
     }
 
     private func importPhoto(_ item: PhotosPickerItem?) async {
@@ -135,7 +148,7 @@ struct MemoryDetailView: View {
             }
             pendingData = data
             try JournalPhotos.save(userId: app.userId, memoryId: memory.id, imageData: data)
-            preview = JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id)
+            await reloadPhoto()
             pendingData = nil
         } catch {
             photoError = error.localizedDescription
@@ -149,7 +162,7 @@ struct MemoryDetailView: View {
         defer { savingPhoto = false }
         do {
             try JournalPhotos.save(userId: app.userId, memoryId: memory.id, imageData: data)
-            preview = JournalPhotos.loadImage(userId: app.userId, memoryId: memory.id)
+            await reloadPhoto()
             pendingData = nil
         } catch {
             photoError = error.localizedDescription
@@ -160,6 +173,7 @@ struct MemoryDetailView: View {
         do {
             try JournalPhotos.remove(userId: app.userId, memoryId: memory.id)
             preview = nil
+            hasPhoto = false
             pendingData = nil
             photoError = nil
         } catch {

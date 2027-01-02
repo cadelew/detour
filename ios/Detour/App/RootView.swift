@@ -51,11 +51,15 @@ struct LaunchView: View {
         ZStack {
             WallView()
             VStack(spacing: Theme.rhythm * 2) {
-                AlienView(alien: app.companion?.alien ?? .sunny, coat: app.companion?.coat ?? .original).frame(width: 130)
+                AlienView(companion: app.companion)
+                    .frame(width: 130)
+                    .entrance(0)
                 DetourWordmark(size: .largeTitle)
+                    .entrance(2)
                 ProgressView()
                     .tint(Theme.ink)
                     .accessibilityLabel("Loading")
+                    .entrance(4)
             }
         }
     }
@@ -67,15 +71,17 @@ struct UnavailableView: View {
     var body: some View {
         EditorialScreen {
             DetourWordmark()
-            Text("Configuration unavailable")
+            Text("Detour can't start")
                 .font(Theme.title(.title2))
                 .foregroundStyle(Theme.ink)
-            Text(message)
+            Text("This version of the app can't sign you in. Update Detour and try again.")
                 .font(Theme.body())
                 .foregroundStyle(Theme.ink)
-            Text("This slice talks only to the local Debug simulator API. Production sign-in is not wired.")
-                .font(Theme.body(.callout))
+            #if DEBUG
+            Text(message)
+                .font(Theme.body(.footnote))
                 .foregroundStyle(Theme.inkSoft)
+            #endif
         }
     }
 }

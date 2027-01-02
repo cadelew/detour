@@ -7,11 +7,9 @@ struct TodayView: View {
 
     @State private var feed: TodayFeed?
     @State private var loadError: String?
-    @State private var isLoading = false
-    @State private var filterError: String?
-    @State private var savingFilters = false
     @State private var showFilters = false
     @State private var loadedUserId: String?
+    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         ScrollView {
@@ -19,20 +17,15 @@ struct TodayView: View {
                 header
 
                 if showFilters {
-                    PersonalFilterBar(
-                        showCategory: false,
-                        category: nil,
-                        onCategory: nil,
-                        saving: savingFilters,
-                        error: filterError,
-                        onChange: saveProfile
-                    )
+                    PersonalFilterBar()
+                        .transition(.opacity)
                 }
 
                 content
             }
             .tabPagePadding()
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
         .journalScreen()
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: PersonalRoute.self) { route in
@@ -52,11 +45,12 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 12) {
             TopBar()
 
-            AlienHomeRoom(companion: app.companion, stage: GrowthStage.at(xp: feed?.totalXP ?? 0))
+            AlienHomeRoom(companion: app.companion, stage: GrowthStage.at(xp: totalXP ?? 0), height: roomHeight)
 
-            if let feed {
-                StageBar(xp: feed.totalXP)
-            }
+            // Always holds its place, so nothing below moves when the XP arrives.
+            StageBar(xp: totalXP ?? 0)
+                .opacity(totalXP == nil ? 0 : 1)
+                .accessibilityHidden(totalXP == nil)
 
             HStack {
                 Text("Quests")
@@ -64,20 +58,29 @@ struct TodayView: View {
                     .foregroundStyle(Theme.ink)
                 Spacer()
                 Button(showFilters ? "Done" : "Adjust") {
-                    showFilters.toggle()
+                    setFilters(!showFilters)
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.plum)
-                .frame(minHeight: 44)
+                .buttonStyle(QuietButtonStyle())
                 .accessibilityLabel(showFilters ? "Hide window controls" : "Adjust time and budget")
             }
         }
     }
 
+    private var totalXP: Int? { feed?.totalXP ?? app.stats.wallet?.xp }
+
+    /// Short phones get a smaller room, so the quests still show.
+    private var roomHeight: CGFloat {
+        pageHeight > 0 ? min(360, max(260, pageHeight * 0.52)) : 360
+    }
+
+    private func setFilters(_ shown: Bool) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showFilters = shown }
+    }
+
     @ViewBuilder
     private var content: some View {
-        if isLoading && feed == nil {
-            LoadingPanel(label: "Finding quests that fit this window")
+        if feed == nil && loadError == nil {
+            SkeletonRows()
         } else if let loadError, feed == nil {
             StatusPanel(
                 title: "Today is unavailable",
@@ -112,11 +115,12 @@ struct TodayView: View {
                     emptyFits
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(feed.quests.prefix(3)) { quest in
+                        ForEach(Array(feed.quests.prefix(3).enumerated()), id: \.element.id) { index, quest in
                             NavigationLink(value: PersonalRoute.quest(quest.id)) {
                                 CompactQuestRow(quest: quest)
                             }
                             .buttonStyle(SquishButtonStyle())
+                            .entrance(index)
                         }
                     }
                 }
@@ -129,30 +133,31 @@ struct TodayView: View {
     private var calendarStatus: some View {
         if calendar.freeNowMinutes == 0 {
             Text("Busy now")
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.body(.subheadline).weight(.semibold))
                 .foregroundStyle(Theme.plum)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(.white, in: Capsule())
         } else if let minutes = calendar.freeNowMinutes {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Calendar shows \(minutes) free minutes right now.")
-                    .font(.subheadline)
+            HStack {
+                Text("Free \(minutes) min")
+                    .font(Theme.body(.subheadline).weight(.semibold))
                     .foregroundStyle(Theme.ink)
-                QuietButton(title: "Use manual time") {
+                Spacer(minLength: 8)
+                Button("Use manual time") {
                     calendar.disconnect()
                 }
+                .buttonStyle(QuietButtonStyle())
             }
-            .paperCard()
+            .paperCard(padding: 10)
         }
     }
 
     private var emptyFits: some View {
         StatusPanel(
             title: "Nothing fits this window",
-            message: "Try a longer window or a 15-minute quest.",
             retryTitle: "Adjust window",
-            retry: { showFilters = true }
+            retry: { setFilters(true) }
         )
     }
 
@@ -169,8 +174,6 @@ struct TodayView: View {
             loadedUserId = userId
             PersonalAcceptKeys.shared.bind(userId: userId)
         }
-        isLoading = true
-        defer { isLoading = false }
         do {
             let today = try await PersonalAPI.today(app.api)
             guard userId == app.userId else { return }
@@ -201,17 +204,6 @@ struct TodayView: View {
         } catch {
             guard userId == app.userId else { return }
             loadError = PersonalFailure.message(for: error)
-        }
-    }
-
-    private func saveProfile(_ profile: Profile) async {
-        savingFilters = true
-        filterError = nil
-        defer { savingFilters = false }
-        do {
-            try await app.saveProfile(profile)
-        } catch {
-            filterError = PersonalFailure.message(for: error)
         }
     }
 }

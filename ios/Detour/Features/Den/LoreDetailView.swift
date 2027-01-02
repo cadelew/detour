@@ -3,6 +3,7 @@ import SwiftUI
 struct LoreDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State var lore: Lore
     let author: Member?
@@ -40,10 +41,13 @@ struct LoreDetailView: View {
                             .buttonStyle(CartoonButtonStyle(fill: .white))
                     }
                     if !isMine, let author {
-                        Button("Report or block \(author.handle)") { safetyMember = author }
-                            .font(DenPalette.body(.subheadline))
-                            .underline()
-                            .frame(minHeight: 44)
+                        Button { safetyMember = author } label: {
+                            Text("Report or block \(author.handle)")
+                                .underline()
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .font(DenPalette.body(.subheadline))
                     }
                 }
                 .disabled(working)
@@ -79,7 +83,8 @@ struct LoreDetailView: View {
             LorePhotoView(loreId: lore.id, photos: photos)
                 .frame(height: 320)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-                .accessibilityElement()
+                // Combined, so a failed photo can still be retried.
+                .accessibilityElement(children: .combine)
                 .accessibilityLabel("Photo for \(lore.caption)")
             Text(lore.caption)
                 .font(DenPalette.title(.title2))
@@ -97,7 +102,7 @@ struct LoreDetailView: View {
                     .background(DenPalette.stamp, in: RoundedRectangle(cornerRadius: 14))
                     .rotationEffect(.degrees(12))
                     .offset(x: 6, y: 18)
-                    .transition(.scale(scale: 2).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 2).combined(with: .opacity))
             }
         }
         .rotationEffect(.degrees(1.5))
@@ -110,13 +115,21 @@ struct LoreDetailView: View {
         defer { working = false }
         do {
             let den = try await action()
-            Haptics.success()
             onChange(den)
             guard let updated = den.lore.first(where: { $0.id == lore.id }) else {
+                Haptics.success()
                 dismiss()
                 return
             }
-            withAnimation(.spring(duration: 0.4, bounce: 0.4)) { lore = updated }
+            let stamped = updated.canon && !lore.canon
+            withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(duration: 0.4, bounce: 0.4)) { lore = updated }
+            if stamped {
+                // The thud lands with the stamp.
+                try? await Task.sleep(for: .milliseconds(180))
+                Haptics.thud()
+            } else {
+                Haptics.success()
+            }
         } catch {
             let failure = CrewFailure.from(error)
             Haptics.failure()

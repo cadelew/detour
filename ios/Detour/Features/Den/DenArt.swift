@@ -38,10 +38,8 @@ struct CartoonButtonStyle: ButtonStyle {
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(isEnabled ? fill : Color(white: 0.85), in: shape)
-            .scaleEffect(x: configuration.isPressed ? 1.03 : 1, y: configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(duration: 0.25, bounce: 0.5), value: configuration.isPressed)
-            .onChange(of: configuration.isPressed) { _, pressed in if pressed { Haptics.press() } }
             .contentShape(shape)
+            .modifier(Squish(pressed: configuration.isPressed))
     }
 }
 
@@ -68,17 +66,28 @@ enum Alien: String, CaseIterable, Codable, Sendable {
 struct AlienView: View {
     let alien: Alien
     var coat = AlienCoat.original
+    var outfit = Outfit.none
+
+    /// The curl and the tallest hat, plus the gap under the feet.
+    private static let headroom: CGFloat = 35
 
     var body: some View {
         Canvas { context, size in
-            let look = alien.look(coat)
-            let scale = min(size.width / (look.width * 2 + 24), size.height / (look.height + 26))
+            let look = alien.look(coat, outfit: outfit)
+            let scale = min(size.width / (look.width * 2 + 24), size.height / (look.height + Self.headroom))
             context.translateBy(x: size.width / 2, y: size.height - 4 * scale)
             context.scaleBy(x: scale, y: scale)
             DenDrawing.alien(look, pose: AlienPose(lid: look.restingLid, mouth: look.restingMouth), in: context)
         }
-        .aspectRatio((alien.look.width * 2 + 24) / (alien.look.height + 26), contentMode: .fit)
+        .aspectRatio((alien.look.width * 2 + 24) / (alien.look.height + Self.headroom), contentMode: .fit)
         .accessibilityHidden(true)
+    }
+}
+
+extension AlienView {
+    /// Your alien, or the usual one if nothing has arrived yet.
+    init(companion: Companion?) {
+        self.init(alien: companion?.alien ?? .sunny, coat: companion?.coat ?? .original, outfit: companion?.outfit ?? Outfit.none)
     }
 }
 
@@ -116,9 +125,15 @@ struct LorePhotoView: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else if failed {
-                    Image(systemName: "photo.badge.exclamationmark")
-                        .font(.title3)
-                        .foregroundStyle(DenPalette.ink)
+                    Button { attempt += 1 } label: {
+                        Image(systemName: "photo.badge.exclamationmark")
+                            .font(.title3)
+                            .foregroundStyle(DenPalette.ink)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(SquishButtonStyle())
+                    .accessibilityLabel("Try photo again")
                 } else {
                     ProgressView().tint(DenPalette.ink)
                 }

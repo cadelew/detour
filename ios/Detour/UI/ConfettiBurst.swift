@@ -5,6 +5,8 @@ struct ConfettiBurst: View {
     var trigger: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start: Date?
+    /// The last trigger seen, so coming back on screen does not pop again.
+    @State private var fired = 0
 
     private static let life = 1.5
     private static let colors = [Theme.lime, Theme.berry, Theme.sun, .white, Theme.plum, Theme.pink]
@@ -31,10 +33,28 @@ struct ConfettiBurst: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: trigger) {
-            guard trigger > 0, !reduceMotion else { return }
-            start = .now
-            try? await Task.sleep(for: .seconds(Self.life))
+            if trigger > fired && !reduceMotion { start = .now }
+            fired = trigger
+            // Also finishes a burst that was cut off by leaving the screen, so the timeline always stops.
+            guard let began = start else { return }
+            let left = Self.life - Date.now.timeIntervalSince(began)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
             if !Task.isCancelled { start = nil }
         }
     }
+}
+
+#Preview {
+    struct Demo: View {
+        @State private var pops = 0
+        var body: some View {
+            Button("Pop") { pops += 1 }
+                .buttonStyle(PrimaryButtonStyle())
+                .padding(Theme.margin)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay { ConfettiBurst(trigger: pops) }
+                .background(Theme.sage)
+        }
+    }
+    return Demo()
 }

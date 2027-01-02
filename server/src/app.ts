@@ -8,6 +8,8 @@ import {
   resolveBearer,
 } from "./accounts.js";
 import type { SupabaseAuth } from "./auth.js";
+import { adventurousRoutes } from "./adventurous.js";
+import { badgeRoutes } from "./badges.js";
 import { billingFromEnv, billingRoutes, type BillingOptions } from "./billing.js";
 import { ApiError, resolveCatalogMode, type Env } from "./core.js";
 import { crewRoutes } from "./crews/index.js";
@@ -107,6 +109,8 @@ export function createApp(
   v1.route("/", crewRoutes);
   v1.route("/", shopRoutes);
   v1.route("/", friendRoutes);
+  v1.route("/", badgeRoutes);
+  v1.route("/", adventurousRoutes);
   v1.route("/", billingRoutes(billing));
 
   app.route("/v1", v1);

@@ -64,9 +64,14 @@ struct StreakCelebrationCard: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var flameSize: CGFloat = 56
 
+    /// Today fills as the flame lands, whether or not the refreshed streak has arrived.
+    private var kinds: [String: StreakStatus.Day.Kind] {
+        var kinds = StreakLogic.kinds(days)
+        kinds[today] = popped ? .quest : nil
+        return kinds
+    }
+
     var body: some View {
-        // Today counts even before the refreshed streak has arrived.
-        let kinds = StreakLogic.kinds(days).merging([today: .quest]) { _, new in new }
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: "flame.fill")

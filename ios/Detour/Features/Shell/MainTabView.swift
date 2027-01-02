@@ -19,15 +19,18 @@ enum DetourTab: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The outline. The chosen tab shows `filledSymbol`.
     var symbol: String {
         switch self {
-        case .home: return "house.fill"
+        case .home: return "house"
         case .explore: return "map"
         case .shop: return "bag"
         case .crew: return "person.2"
         case .memories: return "photo.stack"
         }
     }
+
+    var filledSymbol: String { symbol + ".fill" }
 }
 
 /// Lets a full-screen page, like the den, put the app's tab bar away while it is open.
@@ -42,18 +45,20 @@ struct MainTabView: View {
     @State private var tab: DetourTab = .home
     @State private var hidesTabBar = false
     @State private var tabBarHeight: CGFloat = 0
+    /// What is pushed on each tab, so tapping the tab again can go back to the top. Friends keeps its own.
+    @State private var paths: [DetourTab: NavigationPath] = [:]
 
     var body: some View {
         TabView(selection: $tab) {
-            tabRoot(Theme.lavender) { TodayView() }
+            tabRoot(.home, Theme.lavender) { TodayView() }
                 .tag(DetourTab.home)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot(Theme.sky) { ExploreView() }
+            tabRoot(.explore, Theme.sky) { ExploreView() }
                 .tag(DetourTab.explore)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot(Theme.sun) { ShopView() }
+            tabRoot(.shop, Theme.sun) { ShopView() }
                 .tag(DetourTab.shop)
                 .toolbar(.hidden, for: .tabBar)
 
@@ -62,7 +67,7 @@ struct MainTabView: View {
                 .tag(DetourTab.crew)
                 .toolbar(.hidden, for: .tabBar)
 
-            tabRoot(Theme.lavender) { MemoriesView() }
+            tabRoot(.memories, Theme.lavender) { MemoriesView() }
                 .tag(DetourTab.memories)
                 .toolbar(.hidden, for: .tabBar)
         }
@@ -71,7 +76,7 @@ struct MainTabView: View {
         .environment(\.tabBarHeight, hidesTabBar ? 0 : tabBarHeight)
         .overlay(alignment: .bottom) {
             if !hidesTabBar {
-                DetourTabBar(selection: $tab)
+                DetourTabBar(selection: $tab) { paths[$0] = nil }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tabBarHeight = $0 }
             }
         }
@@ -97,17 +102,27 @@ struct MainTabView: View {
     }
 
     /// Tab screens draw their own titles, so their navigation bar stays out of the way.
-    private func tabRoot<Content: View>(_ wall: Color, @ViewBuilder content: () -> Content) -> some View {
-        NavigationStack {
+    private func tabRoot<Content: View>(_ tab: DetourTab, _ wall: Color, @ViewBuilder content: () -> Content) -> some View {
+        NavigationStack(path: Binding(get: { paths[tab] ?? NavigationPath() }, set: { paths[tab] = $0 })) {
             content()
                 .toolbar(.hidden, for: .navigationBar)
         }
         .environment(\.wall, wall)
+        .environment(\.leaveToTabStart) { paths[tab] = NavigationPath() }
     }
+}
+
+extension EnvironmentValues {
+    /// Closes every screen pushed in this tab, in one step.
+    @Entry var leaveToTabStart: () -> Void = {}
 }
 
 struct DetourTabBar: View {
     @Binding var selection: DetourTab
+    /// The current tab was tapped again.
+    var onReselect: (DetourTab) -> Void = { _ in }
+    @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The window's home-indicator area; zero on phones with a home button.
     private static var safeBottom: CGFloat {
@@ -120,26 +135,28 @@ struct DetourTabBar: View {
         HStack(spacing: 0) {
             ForEach(DetourTab.allCases) { tab in
                 Button {
-                    selection = tab
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.symbol)
-                            .font(.system(size: 18, weight: .semibold))
-                            .frame(width: 56, height: 30)
-                            .background(selection == tab ? Theme.lime : Color.clear)
-                            .clipShape(Capsule())
-                        Text(tab.title)
-                            .font(Theme.body(.caption2).weight(.bold))
+                    if selection == tab {
+                        Haptics.press()
+                        onReselect(tab)
+                    } else {
+                        Haptics.tick()
+                        selection = tab
                     }
-                    .foregroundStyle(selection == tab ? Theme.plum : Theme.inkSoft)
-                    .frame(maxWidth: .infinity, minHeight: Theme.target)
+                } label: {
+                    TabItem(tab: tab, selected: selection == tab, pill: pill)
                 }
-                .buttonStyle(SquishButtonStyle())
+                .buttonStyle(TabItemStyle())
                 .accessibilityIdentifier("tab-\(tab.rawValue)")
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(selection == tab ? [.isSelected, .isButton] : .isButton)
+                .accessibilityShowsLargeContentViewer {
+                    Label(tab.title, systemImage: tab.filledSymbol)
+                }
             }
         }
+        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25), value: selection)
+        // Five labels share one row; larger text sizes get the large content viewer instead.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, Self.bottomInset)
@@ -150,5 +167,46 @@ struct DetourTabBar: View {
         .padding(.bottom, -Self.safeBottom)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tab bar")
+    }
+}
+
+private struct TabItem: View {
+    var tab: DetourTab
+    var selected: Bool
+    var pill: Namespace.ID
+    @State private var bounces = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: selected ? tab.filledSymbol : tab.symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .symbolEffect(.bounce, value: bounces)
+                .frame(width: 56, height: 30)
+                .background {
+                    if selected {
+                        Capsule()
+                            .fill(Theme.lime)
+                            .matchedGeometryEffect(id: "pill", in: pill)
+                    }
+                }
+            Text(tab.title)
+                .font(Theme.body(.caption2).weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(selected ? Theme.plum : Theme.inkSoft)
+        .frame(maxWidth: .infinity, minHeight: Theme.target)
+        .contentShape(Rectangle())
+        .onChange(of: selected) { _, selected in
+            if selected && !reduceMotion { bounces += 1 }
+        }
+    }
+}
+
+/// Squishes without its own vibration: the bar ticks when the tab changes.
+private struct TabItemStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(Squish(pressed: configuration.isPressed, feel: {}))
     }
 }

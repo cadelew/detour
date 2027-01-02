@@ -3,6 +3,7 @@ import SwiftUI
 struct CrewPlanComposerView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let crewId: String
 
@@ -49,18 +50,24 @@ struct CrewPlanComposerView: View {
     @ViewBuilder
     private var content: some View {
         if isLoading && crew == nil {
-            CrewLoadingState(label: "Loading crew")
+            VStack(alignment: .leading, spacing: 20) {
+                SkeletonCard(height: Theme.target)
+                SkeletonCard(height: 180)
+                SkeletonCard(height: 52)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading crew")
         } else if let errorMessage, crew == nil {
             CrewBanner(text: errorMessage) {
                 Task { await loadCrew() }
             }
         } else {
-            durationPicker
-            inferenceGate
-            findButton
+            durationPicker.entrance(0)
+            inferenceGate.entrance(1)
+            findButton.entrance(2)
             suggestionsBlock
             if isOwner {
-                composer
+                composer.entrance(3)
             } else {
                 CrewMutedText(text: "Only the host can open a poll. You can still review overlap after crewmates opt in.")
             }
@@ -73,24 +80,15 @@ struct CrewPlanComposerView: View {
     private var durationPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Duration")
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.body(.subheadline).weight(.semibold))
                 .foregroundStyle(Theme.ink)
             HStack(spacing: 8) {
                 ForEach(CrewDate.allowedDurations, id: \.self) { value in
-                    Button {
+                    ChipButton(title: "\(value)m", selected: minutes == value) {
                         minutes = value
                         suggestions = nil
-                    } label: {
-                        Text("\(value)m")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(minutes == value ? Theme.plum : Theme.ink)
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: CrewChrome.target)
-                            .background(minutes == value ? Theme.lime : Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                     }
                     .accessibilityLabel("\(value) minutes")
-                    .accessibilityAddTraits(minutes == value ? .isSelected : [])
                 }
             }
         }
@@ -104,7 +102,7 @@ struct CrewPlanComposerView: View {
             CrewMutedText(text: "A short list of overlapping times can imply when other members are free. Continue only if that inference is acceptable in this crew.")
             Toggle(isOn: $understoodInference) {
                 Text("I understand small-group inference")
-                    .font(.subheadline)
+                    .font(Theme.body(.subheadline))
                     .foregroundStyle(Theme.ink)
             }
             .tint(Theme.plum)
@@ -126,7 +124,7 @@ struct CrewPlanComposerView: View {
         if let suggestions {
             CrewCard {
                 Text("\(suggestions.respondedCount) of \(suggestions.memberCount) opted in")
-                    .font(.body.weight(.semibold))
+                    .font(Theme.body(.body).weight(.semibold))
                     .foregroundStyle(Theme.ink)
                 CrewMutedText(text: "Counts are aggregate. Individual ranges stay hidden.")
             }
@@ -137,28 +135,40 @@ struct CrewPlanComposerView: View {
                 )
             } else {
                 ForEach(suggestions.slots, id: \.self) { slot in
-                    Button {
-                        if let start = CrewDate.parse(slot.start) {
-                            selectedStart = start
-                            manualStart = start
-                        }
-                    } label: {
-                        CrewCard {
-                            Text(CrewDate.displayRange(start: slot.start, end: slot.end))
-                                .font(Theme.title(.title3))
-                                .foregroundStyle(Theme.plum)
-                            CrewMutedText(text: "\(slot.freeCount) people free for the whole slot")
-                            if selectedStart == CrewDate.parse(slot.start) {
-                                CrewStatusChip(text: "Selected")
-                            }
-                        }
-                    }
-                    .buttonStyle(SquishButtonStyle())
-                    .disabled(!isOwner)
-                    .accessibilityHint(isOwner ? "Selects this time for the poll" : "Overlap suggestion")
+                    slotButton(slot)
                 }
             }
         }
+    }
+
+    private func slotButton(_ slot: Slot) -> some View {
+        let chosen = isOwner && selectedStart == CrewDate.parse(slot.start)
+        return Button {
+            if let start = CrewDate.parse(slot.start) {
+                selectedStart = start
+                manualStart = start
+            }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: CrewChrome.rhythm) {
+                    Text(CrewDate.displayRange(start: slot.start, end: slot.end))
+                        .font(Theme.title(.title3))
+                        .foregroundStyle(Theme.plum)
+                    CrewMutedText(text: "\(slot.freeCount) people free for the whole slot")
+                }
+                if chosen {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(Theme.body(.title2))
+                        .foregroundStyle(Theme.plum)
+                        .accessibilityHidden(true)
+                }
+            }
+            .paperCard(chosen ? Theme.lime : .white)
+        }
+        .buttonStyle(SquishButtonStyle())
+        .disabled(!isOwner)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityHint(isOwner ? "Selects this time for the poll" : "Overlap suggestion")
     }
 
     private var composer: some View {
@@ -181,19 +191,20 @@ struct CrewPlanComposerView: View {
             ForEach(optionFields.indices, id: \.self) { index in
                 CrewField(
                     title: "Option \(index + 1)",
-                    text: $optionFields[index],
+                    text: optionText(index),
                     prompt: "Place or activity"
                 )
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
             HStack(spacing: 10) {
                 if optionFields.count < CrewLogic.optionMax {
                     CrewSecondaryButton(title: "Add option") {
-                        optionFields.append("")
+                        withAnimation(optionAnimation) { optionFields.append("") }
                     }
                 }
                 if optionFields.count > CrewLogic.optionMin {
                     CrewSecondaryButton(title: "Remove last") {
-                        optionFields.removeLast()
+                        withAnimation(optionAnimation) { _ = optionFields.removeLast() }
                     }
                 }
             }
@@ -204,6 +215,18 @@ struct CrewPlanComposerView: View {
                 Task { await createPlan() }
             }
         }
+    }
+
+    private var optionAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.3, bounce: 0.2)
+    }
+
+    /// A row on its way out still reads its text, so the index is checked.
+    private func optionText(_ index: Int) -> Binding<String> {
+        Binding(
+            get: { optionFields.indices.contains(index) ? optionFields[index] : "" },
+            set: { if optionFields.indices.contains(index) { optionFields[index] = $0 } }
+        )
     }
 
     private var startBounds: ClosedRange<Date> {

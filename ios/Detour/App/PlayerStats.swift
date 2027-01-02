@@ -27,6 +27,13 @@ final class PlayerStats {
         if started == generation { wallet = bought }
     }
 
+    /// One to four coats and wearables.
+    func buy(items: [String], api: APIClient) async throws {
+        let started = generation
+        let bought = try await WalletAPI.buy(api, items: items)
+        if started == generation { wallet = bought }
+    }
+
     func buyFreeze(api: APIClient) async throws {
         let started = generation
         let bought = try await StreakAPI.buyFreeze(api)

@@ -288,8 +288,14 @@ final class AppModel {
     }
 
     func recolorCompanion(_ coat: AlienCoat) {
-        guard var changed = companion, changed.coat != coat else { return }
-        changed.coat = coat
+        dress(coat: coat, outfit: companion?.outfit ?? Outfit.none)
+    }
+
+    /// Changes coat and clothes together, in one upload.
+    func dress(coat: AlienCoat, outfit: Outfit) {
+        guard var changed = companion else { return }
+        (changed.coat, changed.outfit) = (coat, outfit)
+        guard changed != companion else { return }
         companion = companionStore.save(changed)
         uploadCompanion()
     }
@@ -402,6 +408,7 @@ final class AppModel {
             cleanupWarning = "Account deleted, but local photos could not be removed. \(error.localizedDescription)"
         }
         MetAliensStore(defaults: defaults, userId: deletingUserId).clear()
+        defaults.removeObject(forKey: FriendFlames.key(userId: deletingUserId))
         clearLocalSession(keepError: false)
         completionStore.clear()
         firstNameStore.clear()
@@ -482,6 +489,7 @@ final class AppModel {
         companionUpload?.cancel()
         proSync.reset()
         stats.reset()
+        JournalThumbnails.clear()
         reunited = false
         userId = ""
         profile = .defaults

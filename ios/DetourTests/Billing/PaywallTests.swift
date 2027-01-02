@@ -90,7 +90,7 @@ final class PaywallTests: XCTestCase {
         XCTAssertEqual(rows["Friends and plans"]?.free, .yes)
         XCTAssertEqual(rows["Crews"]?.spoken, "Crews. Free: 1. Pro: 8.")
         XCTAssertEqual(rows["People per crew"]?.spoken, "People per crew. Free: 6. Pro: 12.")
-        XCTAssertEqual(rows["Pro coats"]?.spoken, "Pro coats. Free: not included. Pro: included.")
+        XCTAssertEqual(rows["Classic coats"]?.spoken, "Classic coats. Free: included. Pro: included.")
     }
 
     func testEntitlementMatchesTheDashboard() {

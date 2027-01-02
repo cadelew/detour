@@ -107,38 +107,94 @@ struct WallView: View {
 
 // MARK: Cards and buttons
 
+extension Theme {
+    /// How far a button stands above its ledge, and how far it drops when pressed.
+    static let ledge: CGFloat = 4
+    /// Cards sit lower than buttons.
+    static let cardLedge: CGFloat = 3
+
+    /// The flat darker edge under a fill: a deeper shade of it, or a soft ink tint under white.
+    static func ledgeColor(under fill: Color) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(fill).getRed(&red, green: &green, blue: &blue, alpha: &alpha),
+              min(red, green, blue) < 0.95 else { return ink.opacity(0.18) }
+        return Color(red: red * 0.8, green: green * 0.8, blue: blue * 0.8)
+    }
+}
+
+private struct FacePressedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set by `Squish`, so a face inside a pressed label drops onto its ledge.
+    var facePressed: Bool {
+        get { self[FacePressedKey.self] }
+        set { self[FacePressedKey.self] = newValue }
+    }
+}
+
+/// A fill with a flat ledge under it. Disabled and see-through fills lie flat.
+/// The ledge's room is always kept, so nothing moves around it.
+private struct Ledge: ViewModifier {
+    var fill: Color
+    var depth: CGFloat
+    /// Fades a disabled face whose caller gave it no disabled colors of its own.
+    var dimsWhenDisabled: Bool
+    @Environment(\.facePressed) private var pressed
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+        let solid = UIColor(fill).cgColor.alpha > 0.99
+        content
+            .environment(\.facePressed, false)
+            .background(fill, in: shape)
+            .offset(y: pressed && solid && isEnabled ? depth : 0)
+            .background {
+                if solid && isEnabled {
+                    shape.fill(Theme.ledgeColor(under: fill)).offset(y: depth)
+                }
+            }
+            .padding(.bottom, depth)
+            .contentShape(shape)
+            .opacity(dimsWhenDisabled && solid && !isEnabled ? 0.5 : 1)
+    }
+}
+
 extension View {
     func paperCard(_ fill: Color = .white, padding: CGFloat = Theme.margin) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(fill, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+            .modifier(Ledge(fill: fill, depth: Theme.cardLedge, dimsWhenDisabled: false))
     }
 
     /// The face of a full-width button, for links and pickers that cannot take a `ButtonStyle`.
     func buttonFace(_ fill: Color = Theme.lime, text: Color = Theme.ink) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-        return font(.system(.headline, design: .rounded).weight(.heavy))
+        font(.system(.headline, design: .rounded).weight(.heavy))
             .foregroundStyle(text)
             .multilineTextAlignment(.center)
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(fill, in: shape)
-            .contentShape(shape)
+            .modifier(Ledge(fill: fill, depth: Theme.ledge, dimsWhenDisabled: true))
     }
 }
 
 /// Anything you can press gives a little, like the aliens do.
 struct Squish: ViewModifier {
     var pressed: Bool
+    /// The one vibration of a press.
+    var feel: @MainActor () -> Void = { Haptics.press() }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
+            .environment(\.facePressed, pressed && !reduceMotion)
             .scaleEffect(x: pressed && !reduceMotion ? 1.015 : 1, y: pressed && !reduceMotion ? 0.95 : 1)
             .opacity(pressed && reduceMotion ? 0.8 : 1)
-            .animation(.spring(duration: 0.28, bounce: 0.5), value: pressed)
-            .onChange(of: pressed) { _, pressed in if pressed { Haptics.press() } }
+            .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.5), value: pressed)
+            .onChange(of: pressed) { _, pressed in if pressed { feel() } }
     }
 }
 
@@ -153,7 +209,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .buttonFace(enabled ? Theme.lime : .white.opacity(0.5), text: enabled ? Theme.ink : Theme.inkSoft)
+            .buttonFace(enabled ? Theme.lime : .white.opacity(0.5), text: enabled ? Theme.ink : Theme.ink.opacity(0.55))
             .modifier(Squish(pressed: configuration.isPressed))
     }
 }

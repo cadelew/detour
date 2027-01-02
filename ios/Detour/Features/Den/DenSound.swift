@@ -37,13 +37,15 @@ final class DenSound {
     }
 
     func fanfare() {
-        for (index, step) in [0, 4, 7, 12].enumerated() {
-            let pitch = 523 * pow(2, Double(step) / 12)
-            clips.play(DenClip(pitch, pitch, 0.3, 0.2), after: Double(index) * 0.09)
-        }
+        clips.play(Self.fanfareClips, every: 0.09)
     }
 
-    private static func tickClip(_ index: Int) -> DenClip {
+    static let fanfareClips = [0, 4, 7, 12].map { step in
+        let pitch = 523 * pow(2, Double(step) / 12)
+        return DenClip(pitch, pitch, 0.3, 0.2)
+    }
+
+    static func tickClip(_ index: Int) -> DenClip {
         let pitch = 523 * pow(2, Double([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][index]) / 12)
         return DenClip(pitch, pitch, 0.14, 0.18)
     }
@@ -79,7 +81,7 @@ struct DenClip: Hashable, Sendable {
     }
 }
 
-private final class DenClips: @unchecked Sendable {
+final class DenClips: @unchecked Sendable {
     /// Guards `ids`, and keeps every audio call off the main thread.
     private let queue = DispatchQueue(label: "app.detour.den-sound", qos: .userInitiated)
     private var ids: [DenClip: SystemSoundID] = [:]
@@ -95,6 +97,11 @@ private final class DenClips: @unchecked Sendable {
             guard DispatchTime.now() < due + 0.25, let id = self.id(clip) else { return }
             AudioServicesPlaySystemSound(id)
         }
+    }
+
+    /// One clip after another, `gap` seconds apart.
+    func play(_ clips: [DenClip], every gap: Double) {
+        for (index, clip) in clips.enumerated() { play(clip, after: Double(index) * gap) }
     }
 
     private func id(_ clip: DenClip) -> SystemSoundID? {

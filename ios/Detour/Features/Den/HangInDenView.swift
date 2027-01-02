@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Shown under a finished quest. Sharing is always a separate, explicit choice.
 struct HangInDenSection: View {
+    @Environment(AppModel.self) private var app
+
     let memory: Memory
     let photo: UIImage?
 
@@ -11,7 +13,7 @@ struct HangInDenSection: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AlienView(alien: .sunny).frame(width: 64)
+            AlienView(companion: app.companion).frame(width: 64)
             VStack(alignment: .leading, spacing: 8) {
                 Text(hungIn.map { "It's up in \($0)" } ?? "Pics or it didn't happen")
                     .font(DenPalette.title(.title3))
@@ -43,6 +45,10 @@ struct HangInDenSheet: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var working = false
     @State private var errorMessage: String?
+    @State private var isUp = false
+    @State private var limits: CrewLimits?
+    @State private var showCreate = false
+    @State private var showJoin = false
 
     private var crew: Crew? { crews?.first { $0.id == crewId } }
 
@@ -62,11 +68,17 @@ struct HangInDenSheet: View {
                 .padding(20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .accessibilityHidden(isUp)
+            .overlay {
+                if isUp { success }
+            }
             .foregroundStyle(DenPalette.ink)
             .background(DenPalette.coral.ignoresSafeArea())
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Keep it private") { dismiss() }.tint(DenPalette.ink)
+                if !isUp {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Keep it private") { dismiss() }.tint(DenPalette.ink)
+                    }
                 }
             }
         }
@@ -75,6 +87,32 @@ struct HangInDenSheet: View {
         .onChange(of: pickerItem) { _, item in
             Task { await pick(item) }
         }
+        .sheet(isPresented: $showCreate) {
+            CrewCreateSheet { _ in
+                showCreate = false
+                app.invalidate()
+                Task { await loadCrews() }
+            }
+        }
+        .sheet(isPresented: $showJoin) {
+            CrewJoinSheet { _ in
+                showJoin = false
+                app.invalidate()
+                Task { await loadCrews() }
+            }
+        }
+    }
+
+    private var success: some View {
+        VStack(spacing: 16) {
+            AlienView(companion: app.companion).frame(width: 160)
+            Text("It's up")
+                .font(DenPalette.title(.largeTitle))
+                .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DenPalette.coral.ignoresSafeArea())
+        .transition(.opacity)
     }
 
     private var photoCard: some View {
@@ -109,9 +147,13 @@ struct HangInDenSheet: View {
     private var destination: some View {
         if let crews {
             if crews.isEmpty {
-                Text("You need a crew first. Start one in the Crew tab, then find this quest in Memories.")
-                    .font(DenPalette.body())
-                    .cartoonCard(.white)
+                VStack(spacing: 12) {
+                    AlienView(companion: app.companion).frame(width: 110)
+                    Text("You need a crew first").font(DenPalette.title(.title3))
+                    CrewAddButtons(limits: limits, onCreate: { showCreate = true }, onJoin: { showJoin = true })
+                }
+                .frame(maxWidth: .infinity)
+                .cartoonCard(.white)
             } else {
                 if crews.count > 1 {
                     HStack {
@@ -144,7 +186,9 @@ struct HangInDenSheet: View {
     private func loadCrews() async {
         errorMessage = nil
         do {
-            let loaded = try await CrewAPI.list(api: app.api).crews
+            let response = try await CrewAPI.list(api: app.api)
+            let loaded = response.crews
+            limits = response.limits
             crews = loaded
             if crew == nil { crewId = loaded.first?.id ?? "" }
         } catch {
@@ -183,6 +227,10 @@ struct HangInDenSheet: View {
             }
             onShared(crew.name)
             app.invalidate()
+            Haptics.success()
+            withAnimation(.easeOut(duration: 0.2)) { isUp = true }
+            AccessibilityNotification.Announcement("It's up").post()
+            try? await Task.sleep(for: .seconds(0.9))
             dismiss()
         } catch {
             errorMessage = CrewFailure.from(error).message

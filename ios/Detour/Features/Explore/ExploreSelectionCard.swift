@@ -19,14 +19,14 @@ struct ExploreSelectionCard: View {
                     Label(ExplorePrivacy.straightLineLabel(meters: match.straightLineM), systemImage: "mappin")
                     Text(PersonalFormatting.plusXP(match.quest.xp))
                 }
-                .font(.caption.weight(.semibold))
+                .font(Theme.body(.caption).weight(.semibold))
                 .foregroundStyle(Theme.inkSoft)
                 Text(match.place.name)
-                    .font(.caption)
+                    .font(Theme.body(.caption))
                     .foregroundStyle(Theme.plum)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(ExplorePrivacy.fitCopy(match.fit))
-                    .font(.caption2)
+                    .font(Theme.body(.caption2))
                     .foregroundStyle(Theme.inkSoft)
                     .fixedSize(horizontal: false, vertical: true)
             }
