@@ -11,6 +11,13 @@ struct BillingConfiguration: Equatable, Sendable {
         isEnabled && Self.isPublicSDKKey(publicAPIKey)
     }
 
+    /// What the running app uses. Test runs stay offline so they never create RevenueCat customers.
+    static func forApp(process: ProcessInfo = .processInfo) -> BillingConfiguration {
+        let underTest = process.environment["XCTestConfigurationFilePath"] != nil
+            || process.arguments.contains("-DetourAPIBaseURL")
+        return underTest ? .disabled : load()
+    }
+
     static func load(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         infoDictionary: [String: Any]? = Bundle.main.infoDictionary

@@ -141,6 +141,85 @@ final class BillingSessionTests: XCTestCase {
         XCTAssertEqual(restored.appUserID, alex)
     }
 
+    func testProIsOnlyClaimedOnceBillingKnows() async {
+        let disabled = BillingSession(configuration: .disabled, purchasing: MockPurchasing())
+        disabled.setUser(alex)
+        XCTAssertNil(disabled.proClaim)
+
+        let failing = MockPurchasing()
+        failing.identifyError = BillingPurchasingError.unavailable
+        let failed = enabledSession(purchasing: failing)
+        failed.setUser(alex)
+        await failed.waitUntilSettled()
+        XCTAssertNil(failed.proClaim)
+
+        let purchasing = MockPurchasing()
+        let session = enabledSession(purchasing: purchasing)
+        session.setUser(alex)
+        XCTAssertNil(session.proClaim)
+        await session.waitUntilSettled()
+        XCTAssertEqual(session.proClaim, false)
+    }
+
+    func testProSyncSendsEachClaimOnceAndReportsChanges() async {
+        let sync = ProSync()
+        var sent: [Bool] = []
+        let echo: (Bool) async throws -> Bool = { sent.append($0); return $0 }
+
+        var changed = await sync.sync(userID: alex, claim: nil, send: echo)
+        XCTAssertFalse(changed)
+        XCTAssertTrue(sent.isEmpty)
+        changed = await sync.sync(userID: alex, claim: false, send: echo)
+        XCTAssertFalse(changed)
+        changed = await sync.sync(userID: alex, claim: false, foreground: true, send: echo)
+        XCTAssertEqual(sent, [false])
+        changed = await sync.sync(userID: alex, claim: true, send: echo)
+        XCTAssertTrue(changed)
+        changed = await sync.sync(userID: alex, claim: true, foreground: true, send: echo)
+        XCTAssertFalse(changed)
+        XCTAssertEqual(sent, [false, true])
+
+        // A renewal leaves the claim alone, so a much later return says yes again.
+        let later = Date().addingTimeInterval(ProSync.renewalCheck + 1)
+        changed = await sync.sync(userID: alex, claim: true, foreground: true, now: later, send: echo)
+        XCTAssertFalse(changed)
+        XCTAssertEqual(sent, [false, true, true])
+    }
+
+    func testProSyncTriesAgainAfterAFailure() async {
+        let sync = ProSync()
+        var calls = 0
+        var changed = await sync.sync(userID: alex, claim: true) { _ in
+            calls += 1
+            throw TransportError.offline
+        }
+        XCTAssertFalse(changed)
+        changed = await sync.sync(userID: alex, claim: true, foreground: true) { _ in
+            calls += 1
+            return true
+        }
+        XCTAssertTrue(changed)
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testProSyncIgnoresAReplyForThePreviousAccount() async {
+        let sync = ProSync()
+        var samChanged = true
+        let alexChanged = await sync.sync(userID: alex, claim: true) { _ in
+            // The account switches while Alex's request is still out.
+            samChanged = await sync.sync(userID: sam, claim: false) { _ in false }
+            return true
+        }
+        XCTAssertFalse(alexChanged)
+        XCTAssertFalse(samChanged)
+        var calls = 0
+        _ = await sync.sync(userID: sam, claim: false) { _ in
+            calls += 1
+            return false
+        }
+        XCTAssertEqual(calls, 0)
+    }
+
     private func enabledSession(purchasing: MockPurchasing) -> BillingSession {
         BillingSession(
             configuration: BillingConfiguration(isEnabled: true, publicAPIKey: publicKey),

@@ -1,9 +1,11 @@
 import Foundation
+import Observation
 
-/// Host identity seam for later RevenueCat wiring. Default builds stay disabled and make no network calls.
+/// Who is signed in to billing and what they own. Views can watch it.
 @MainActor
+@Observable
 final class BillingSession {
-    static let shared = BillingSession()
+    static let shared = BillingSession(configuration: .forApp())
 
     private(set) var status: BillingStatus
     private(set) var currentUserID: String?
@@ -13,6 +15,7 @@ final class BillingSession {
     private var desiredUserID: String?
     private var generation: UInt64 = 0
     private var work: Task<Void, Never>?
+    private var updates: Task<Void, Never>?
 
     init(
         configuration: BillingConfiguration = .load(),
@@ -37,6 +40,8 @@ final class BillingSession {
         let token = generation
         work?.cancel()
         work = nil
+        updates?.cancel()
+        updates = nil
 
         guard let next else {
             status = liveReady ? .signedOut : .disabled
@@ -64,6 +69,31 @@ final class BillingSession {
         await runCustomerInfoFetch(restore: true)
     }
 
+    /// False in default builds: no key, no enable flag, or no SDK.
+    var isLive: Bool { liveReady }
+
+    var hasPro: Bool { status.activeEntitlementIDs.contains(PaywallCatalog.entitlementID) }
+
+    /// What to tell our server about Pro. Nil while billing is off, still finding out, or failed,
+    /// because "no" would then be a guess that could take a real membership away.
+    var proClaim: Bool? { status.state == .ready ? hasPro : nil }
+
+    func offers() async throws -> PaywallOffers {
+        await waitUntilSettled()
+        guard liveReady, status.state == .ready else { throw BillingPurchasingError.unavailable }
+        return try await purchasing.offers()
+    }
+
+    func purchase(planID: String) async throws -> BillingStatus {
+        guard liveReady, status.state == .ready, let userID = currentUserID else {
+            throw BillingPurchasingError.unavailable
+        }
+        let token = generation
+        let snapshot = try await purchasing.purchase(planID: planID)
+        apply(snapshot: snapshot, expectedUserID: userID, generation: token)
+        return status
+    }
+
     func waitUntilSettled() async {
         await work?.value
     }
@@ -76,10 +106,23 @@ final class BillingSession {
         do {
             let snapshot = try await purchasing.identify(apiKey: apiKey, appUserID: userID)
             apply(snapshot: snapshot, expectedUserID: userID, generation: token)
+            listen(userID: userID, generation: token)
         } catch is CancellationError {
             return
         } catch {
             applyFailure(userID: userID, generation: token, error: error)
+        }
+    }
+
+    /// Renewals, expiries and purchases made on a RevenueCat screen arrive here.
+    private func listen(userID: String, generation token: UInt64) {
+        guard token == generation else { return }
+        let stream = purchasing.customerUpdates()
+        updates = Task { [weak self] in
+            for await snapshot in stream {
+                guard snapshot.appUserID.lowercased() == userID else { continue }
+                self?.apply(snapshot: snapshot, expectedUserID: userID, generation: token)
+            }
         }
     }
 
@@ -117,5 +160,65 @@ final class BillingSession {
     private func applyFailure(userID: String, generation token: UInt64, error: Error) {
         guard token == generation, desiredUserID == userID else { return }
         status = .failed(userID: userID, message: error.localizedDescription)
+    }
+}
+
+struct BillingSyncBody: Encodable, Equatable {
+    var claimedPro: Bool
+}
+
+struct BillingSyncResponse: Decodable, Equatable {
+    var pro: Bool
+}
+
+/// Keeps our server's idea of your Pro in step with the store's, since the server enforces the crew limits.
+@MainActor
+final class ProSync {
+    /// A renewal doesn't change the claim, so a long-running app repeats a yes this often.
+    static let renewalCheck: TimeInterval = 60 * 60
+
+    private var userID: String?
+    private var sent: (claim: Bool, at: Date)?
+    private var answer: Bool?
+    private var latest = 0
+
+    func reset() {
+        userID = nil
+        sent = nil
+        answer = nil
+        latest += 1
+    }
+
+    /// Returns true when the server's answer changed, so screens should reload.
+    /// A failure is silent and forgotten, so the next call tries again.
+    func sync(
+        userID: String,
+        claim: Bool?,
+        foreground: Bool = false,
+        now: Date = Date(),
+        send: (Bool) async throws -> Bool
+    ) async -> Bool {
+        if userID != self.userID {
+            reset()
+            self.userID = userID
+        }
+        guard let claim else { return false }
+        if let sent, sent.claim == claim {
+            guard foreground, claim, now.timeIntervalSince(sent.at) >= Self.renewalCheck else { return false }
+        }
+        sent = (claim, now)
+        latest += 1
+        let mine = latest
+        do {
+            let pro = try await send(claim)
+            // A newer claim or another account has taken over.
+            guard mine == latest else { return false }
+            let changed = pro != (answer ?? false)
+            answer = pro
+            return changed
+        } catch {
+            if mine == latest { sent = nil }
+            return false
+        }
     }
 }
